@@ -8,6 +8,13 @@
 ARG GO_VERSION=1.25
 FROM golang:${GO_VERSION}
 
+# The base image sets GOPATH=/go by default, but the Makefile's named-volume
+# mounts (see CLAUDE.md, "Local development and debug builds") target
+# /root/go/pkg/mod, assuming GOPATH=/root/go. Without this, the module cache
+# volume mount is silently a no-op -- go writes to /go/pkg/mod instead, which
+# isn't a mounted volume, so nothing persists across container runs.
+ENV GOPATH=/root/go
+
 # Delve pre-installed so `make debug` doesn't reinstall it on every run.
 # Pinning to a specific version rather than @latest keeps rebuilds
 # reproducible -- bump deliberately, not silently on every image rebuild.
