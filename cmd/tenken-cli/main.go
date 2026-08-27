@@ -90,7 +90,19 @@ func run() error {
 		},
 	}
 
+	if err := report.PrintSummary(os.Stderr, rpt, colorEnabled()); err != nil {
+		return fmt.Errorf("print summary: %w", err)
+	}
+
 	return report.Write(os.Stdout, rpt)
+}
+
+// colorEnabled reports whether the terminal summary should use ANSI color:
+// only when stderr is an actual terminal and NO_COLOR isn't set (see
+// https://no-color.org). Piping/redirecting stderr, or setting NO_COLOR,
+// gets plain text instead.
+func colorEnabled() bool {
+	return os.Getenv("NO_COLOR") == "" && term.IsTerminal(int(os.Stderr.Fd()))
 }
 
 // readToken returns GITHUB_TOKEN if set (a fallback for future CI use), or
