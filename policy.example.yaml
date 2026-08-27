@@ -1,0 +1,17 @@
+# Example tenken-cli policy configuration.
+#
+# Copy this per engagement (e.g. customer-a.yaml) and pass it via
+# --policy. See CLAUDE.md, "Policy configuration" -- thresholds live here,
+# never hardcoded in Go, so they can vary per customer without a rebuild.
+#
+# This file only covers what internal/policy currently evaluates
+# (org-level Actions permissions). More keys will be added here as more
+# checks land.
+
+org:
+  # Required value of the org's "Allow GitHub Actions" setting
+  # (Settings > Actions > General > Policies). One of:
+  #   all         - all actions and reusable workflows allowed
+  #   local_only  - only actions/workflows defined in this org allowed
+  #   selected    - only actions/workflows explicitly allow-listed
+  allowed_actions: selected
