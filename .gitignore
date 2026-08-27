@@ -1,0 +1,48 @@
+# --- This project's own build output ---
+# `make build` writes here via the bind-mounted Docker container (see
+# CLAUDE.md, "Local development and debug builds"). This is the one
+# directory the documented workflow deliberately writes to on the host.
+/bin/
+
+# goreleaser's output directory once the release pipeline is built
+# (see CLAUDE.md, "Release pipeline").
+/dist/
+
+# --- Go toolchain defaults ---
+# Not expected to appear given the Docker-only build workflow, but kept
+# as a safety net in case `go build`/`go test` is ever run directly on
+# a host that happens to have a local Go toolchain.
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+__debug_bin*
+
+# Test coverage output, if/when added
+coverage.out
+coverage.html
+*.cover
+
+# --- Environment / secrets ---
+# Per CLAUDE.md: tokens are never persisted to disk by design (interactive
+# prompt auth). These entries are a safety net against an accidental local
+# .env during ad-hoc debugging, not an expected artifact of normal use.
+.env
+.env.*
+!.env.example
+
+# --- Editor / OS cruft ---
+# JetBrains (GoLand, etc.) -- no VS Code in use for this project.
+.idea/
+*.iml
+
+.DS_Store
+Thumbs.db
+
+# Vim/Emacs swap files
+*.swp
+*.swo
+*~
