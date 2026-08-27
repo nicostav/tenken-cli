@@ -1,0 +1,32 @@
+# Dockerfile.dev
+#
+# Dev/debug image for tenken-cli local builds. NOT used for release builds
+# (goreleaser via Woodpecker CI handles those separately -- see CLAUDE.md).
+# Rebuild this image whenever the Go version or Delve version needs to
+# change: `make dev-image`.
+
+ARG GO_VERSION=1.25
+FROM golang:${GO_VERSION}
+
+# Delve pre-installed so `make debug` doesn't reinstall it on every run.
+# Pinning to a specific version rather than @latest keeps rebuilds
+# reproducible -- bump deliberately, not silently on every image rebuild.
+# v1.27.1 as of this writing (Aug 2026) -- verify against
+# https://github.com/go-delve/delve/releases before bumping.
+#
+# NOTE: Delve v1.27.1 requires go >= 1.25.0 to `go install` -- confirmed by
+# a failed build against GO_VERSION=1.23 (Aug 2026). GO_VERSION is pinned to
+# 1.25 to satisfy that. If a future Delve bump fails or behaves oddly, that
+# version skew is the first thing to check -- bump GO_VERSION (via
+# --build-arg or the default above), not the Delve pin, unless the Delve
+# pin itself is what's being bumped.
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.1
+
+# /src is bind-mounted from the host, so it's owned by the host UID while
+# this container runs as root -- git refuses to touch it ("dubious
+# ownership") without this exception, which breaks `go build`'s VCS
+# stamping (go build shells out to git). Scoped to /src only, not global
+# to every repo the image might ever touch.
+RUN git config --global --add safe.directory /src
+
+WORKDIR /src
