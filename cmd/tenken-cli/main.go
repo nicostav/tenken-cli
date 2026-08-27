@@ -27,16 +27,28 @@ func main() {
 }
 
 func run() error {
-	org := flag.String("org", "", "GitHub organization to audit (required)")
-	policyPath := flag.String("policy", "", "path to policy YAML file (required)")
+	orgFlag := flag.String("org", "", "GitHub organization to audit (required unless run with no args)")
+	policyFlag := flag.String("policy", "", "path to policy YAML file (required unless run with no args)")
 	flag.Parse()
 
-	if *org == "" || *policyPath == "" {
-		flag.Usage()
-		return fmt.Errorf("--org and --policy are required")
+	var org, policyPath string
+	if len(os.Args) == 1 {
+		// No args at all: drop into the interactive menu instead of
+		// requiring flags.
+		var err error
+		org, policyPath, err = runMenu()
+		if err != nil {
+			return err
+		}
+	} else {
+		if *orgFlag == "" || *policyFlag == "" {
+			flag.Usage()
+			return fmt.Errorf("--org and --policy are required")
+		}
+		org, policyPath = *orgFlag, *policyFlag
 	}
 
-	pol, err := policy.Load(*policyPath)
+	pol, err := policy.Load(policyPath)
 	if err != nil {
 		return fmt.Errorf("load policy: %w", err)
 	}
@@ -59,7 +71,7 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "warning: token has no expiration set")
 	}
 
-	perms, err := client.GetOrgActionsPermissions(ctx, *org)
+	perms, err := client.GetOrgActionsPermissions(ctx, org)
 	if err != nil {
 		return fmt.Errorf("collect org actions permissions: %w", err)
 	}
@@ -69,8 +81,8 @@ func run() error {
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
 			Timestamp:  time.Now().UTC(),
-			Org:        *org,
-			PolicyFile: *policyPath,
+			Org:        org,
+			PolicyFile: policyPath,
 		},
 		Org: report.OrgReport{
 			ActionsPermissions: perms,
