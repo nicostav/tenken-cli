@@ -101,7 +101,7 @@ func run() error {
 		return fmt.Errorf("print summary: %w", err)
 	}
 
-	return report.Write(os.Stdout, rpt)
+	return promptSaveReport(rpt, startedAt)
 }
 
 // colorEnabled reports whether the terminal summary should use ANSI color:
