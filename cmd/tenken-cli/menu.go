@@ -81,7 +81,7 @@ func runMenu() (org, policyPath string, err error) {
 		})
 	}
 
-	form := huh.NewForm(huh.NewGroup(fields...), manualGroup)
+	form := huh.NewForm(huh.NewGroup(fields...), manualGroup).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
 		return "", "", fmt.Errorf("run menu: %w", err)
 	}
