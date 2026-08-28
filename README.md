@@ -75,6 +75,14 @@ make debug          # headless Delve on :2345
 
 Run `make help` for the full list.
 
+## Continuous integration
+
+Every push and pull request runs `.woodpecker/ci.yml` (fmt, lint, test)
+on the project's self-hosted Woodpecker instance. Tagging a release
+(`vX.Y.Z`) runs `.woodpecker/release.yml`, which builds cross-platform
+binaries with `goreleaser` and publishes them to a release on
+`git.disroot.org`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
