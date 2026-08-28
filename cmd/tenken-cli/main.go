@@ -27,9 +27,15 @@ func main() {
 }
 
 func run() error {
+	startedAt := time.Now().UTC()
+
 	orgFlag := flag.String("org", "", "GitHub organization to audit (required unless run with no args)")
 	policyFlag := flag.String("policy", "", "path to policy YAML file (required unless run with no args)")
 	flag.Parse()
+
+	if err := printBanner(os.Stderr, startedAt); err != nil {
+		return fmt.Errorf("print banner: %w", err)
+	}
 
 	var org, policyPath string
 	if len(os.Args) == 1 {
@@ -83,7 +89,7 @@ func run() error {
 
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
-			Timestamp:  time.Now().UTC(),
+			Timestamp:  startedAt,
 			Org:        org,
 			PolicyFile: policyPath,
 		},

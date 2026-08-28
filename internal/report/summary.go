@@ -29,19 +29,12 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 	printf("policy: %s\n", r.RunMetadata.PolicyFile)
 	printf("run at: %s\n\n", r.RunMetadata.Timestamp.Format(time.RFC3339))
 
-	if perms := r.Org.ActionsPermissions; perms != nil {
-		printf("Actions permissions:\n")
-		printf("  allowed_actions:      %s\n", settingValue(perms.AllowedActions, perms.Unknown, perms.UnknownReason))
-		printf("  enabled_repositories: %s\n", settingValue(perms.EnabledRepositories, perms.Unknown, perms.UnknownReason))
-		printf("\n")
-	}
-
-	if s := r.Org.Settings; s != nil {
-		printf("Org settings:\n")
-		printf("  default_repository_permission: %s\n", settingValue(s.DefaultRepositoryPermission, s.Unknown, s.UnknownReason))
-		printf("  two_factor_requirement_enabled: %s\n", settingValue(fmt.Sprintf("%v", s.TwoFactorRequirementEnabled), s.Unknown, s.UnknownReason))
-		printf("\n")
-	}
+	// Actions permissions and org settings raw values are deliberately not
+	// printed here -- they're already represented in Findings below
+	// (org_actions_permissions, org.default_repository_permission,
+	// org.require_two_factor_authentication), and repeating them as a
+	// separate block just duplicated the same information twice at the
+	// top of every run.
 
 	if oc := r.Org.OutsideCollaborators; oc != nil {
 		printf("Outside collaborators: %s\n\n", settingValue(fmt.Sprintf("%d", oc.Count), oc.Unknown, oc.UnknownReason))
