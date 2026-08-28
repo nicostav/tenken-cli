@@ -1,0 +1,35 @@
+# Runs only on a version tag push (e.g. v1.2.3). Re-runs lint/test as a
+# gate -- never publish an unlinted/untested build, even if CI already
+# passed on this commit before it was tagged -- then builds and publishes
+# cross-platform binaries via goreleaser. See CLAUDE.md, "Release
+# pipeline", and .goreleaser.yaml.
+#
+# Requires a Woodpecker secret "gitea_token": a fine-grained PAT scoped to
+# this repo with Repository: Contents: Write, used by goreleaser to
+# create the Forgejo release and upload assets. Register it in the
+# Woodpecker repo settings -- never commit it.
+when:
+  - event: tag
+    ref: refs/tags/v*
+
+steps:
+  - name: lint
+    image: golangci/golangci-lint:latest
+    commands:
+      - golangci-lint run ./...
+
+  - name: test
+    image: golang:1.25
+    commands:
+      - go test ./...
+
+  - name: release
+    # Pinned rather than :latest -- this step publishes real artifacts, so
+    # bump deliberately and verify against
+    # https://github.com/goreleaser/goreleaser/releases before changing.
+    image: goreleaser/goreleaser:v2.18.0
+    commands:
+      - goreleaser release --clean
+    environment:
+      GITEA_TOKEN:
+        from_secret: gitea_token

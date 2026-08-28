@@ -33,9 +33,6 @@ user if a task seems to conflict with one of them:
 - **Output format**: JSON only. CSV was discussed earlier in scoping but
   not confirmed in the final answer. If a task references CSV output,
   confirm whether it should be added rather than assuming it was implied.
-- **Release pipeline**: documented here as a target, but not yet built.
-  Scaffold toward it when relevant; don't assume the workflow file exists
-  until it's actually been created in this repo.
 
 ## Architecture
 
@@ -181,31 +178,47 @@ copied out when wanted.
   container step should be debugged as a Docker problem, not worked
   around by using a local Go toolchain.
 
-## Release pipeline (target state, not yet built)
+## Release pipeline
 
-Goal: `goreleaser` triggered by a **Woodpecker CI** pipeline (`.woodpecker.yml`
-at repo root) on version tag push, producing cross-platform binaries
-(macOS/Linux/Windows, amd64/arm64) attached to a release on
-`git.disroot.org`. This is what lets team members and customers run the
-tool without installing a Go toolchain. Notes specific to this setup,
-since it differs from the more commonly-documented GitHub Actions +
-goreleaser pairing:
-  - Woodpecker pipeline steps run as containers (like GitHub Actions'
-    container jobs) — a `golang` image for the build/goreleaser step is
-    the natural fit, consistent with the Docker-based local dev workflow
-    already documented above, so the same base image can reasonably be
-    reused for both.
-  - Confirm what Woodpecker plugin (if any) exists for attaching release
-    assets to a Gitea/Forgejo release — this is the GitHub-Actions-
-    ecosystem equivalent gap to check for (e.g. a Gitea-release Woodpecker
-    plugin) before assuming goreleaser's native Gitea support (if any) is
-    sufficient on its own.
-  - Secrets (the token goreleaser needs to publish a release) are
-    configured via Woodpecker's secrets mechanism, not GitHub Actions
-    secrets — different configuration surface, not a drop-in equivalent.
-When asked to build the release pipeline, this is the target shape —
-don't scaffold a GitHub Actions workflow file, since the repo isn't
-hosted on GitHub.
+Two Woodpecker pipeline files under `.woodpecker/`, each with its own
+trigger — not one file with `when:` filters per step, to keep each
+pipeline's purpose legible at a glance:
+
+- **`.woodpecker/ci.yml`** — runs on every `push` and `pull_request`, any
+  branch: `gofmt -l .`, `golangci-lint run ./...`, `go test ./...`. This
+  is fast feedback, not the merge gate itself — the actual "must pass
+  before merge" enforcement is a Forgejo branch protection rule on `main`
+  (**Settings → Branches**, configured in the Forgejo UI, not in this
+  repo) requiring a PR and requiring these checks to pass. Woodpecker
+  posts commit statuses back to Forgejo the same way GitHub Actions posts
+  to GitHub, which is what makes them selectable as required checks —
+  but that selection only becomes possible after the pipeline has run at
+  least once.
+- **`.woodpecker/release.yml`** — runs only on a tag push matching `v*`.
+  Re-runs lint/test as a gate (never publish an unlinted/untested build,
+  even if CI already passed on this commit before it was tagged), then
+  runs `goreleaser release --clean` (config: `.goreleaser.yaml`, repo
+  root), which cross-compiles linux/darwin/windows × amd64/arm64,
+  generates checksums, and publishes directly to a Forgejo release via
+  goreleaser's native Gitea-release support — no separate Woodpecker
+  "attach release asset" plugin needed, since goreleaser calls the
+  Forgejo API itself. Version is injected via
+  `-ldflags -X main.version={{.Version}}`, which is what
+  `cmd/tenken-cli/banner.go`'s `version` var was scaffolded for.
+
+Requires a Woodpecker secret named `gitea_token`: a fine-grained PAT
+scoped to this repo with `Repository: Contents: Write`, used only by the
+release pipeline to create the release and upload assets. Register it in
+the Woodpecker repo settings — never commit it, and it's intentionally
+separate from any audit-time GitHub PAT the tool itself prompts for.
+
+`ci.yml` intentionally mirrors the Makefile's existing image choices
+(`golang:1.25`, `golangci/golangci-lint:latest`) so local `make lint`/
+`make test` and CI don't drift apart. `release.yml`'s `goreleaser` image
+is pinned to an exact version instead, for the same reproducibility
+reason `Dockerfile.dev` pins Go and Delve versions above — it's the step
+that publishes real artifacts, so bump it deliberately and verify against
+https://github.com/goreleaser/goreleaser/releases before changing.
 
 ## What NOT to do
 

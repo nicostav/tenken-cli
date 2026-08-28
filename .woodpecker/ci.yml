@@ -1,0 +1,22 @@
+# Runs on every push and pull request, on any branch. This is the fast
+# feedback loop -- the actual "must pass before merge" gate is a Forgejo
+# branch protection rule on main that requires these checks, not the
+# trigger scoping here. See CLAUDE.md, "Release pipeline".
+when:
+  - event: [push, pull_request]
+
+steps:
+  - name: fmt
+    image: golang:1.25
+    commands:
+      - test -z "$(gofmt -l .)"
+
+  - name: lint
+    image: golangci/golangci-lint:latest
+    commands:
+      - golangci-lint run ./...
+
+  - name: test
+    image: golang:1.25
+    commands:
+      - go test ./...

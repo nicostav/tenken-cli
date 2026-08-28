@@ -1,0 +1,50 @@
+# .goreleaser.yaml
+#
+# Builds tenken-cli for release and publishes it as a Forgejo (Gitea-
+# compatible) release on git.disroot.org. Run by the Woodpecker release
+# pipeline (.woodpecker/release.yml) on every version tag push -- see
+# CLAUDE.md, "Release pipeline".
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: tenken-cli
+    main: ./cmd/tenken-cli
+    binary: tenken-cli
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    # main.version is read by cmd/tenken-cli/banner.go's startup banner --
+    # keep this ldflags target in sync with that var if it's ever renamed.
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  gitea:
+    owner: nicostav
+    name: tenken-cli
+
+gitea_urls:
+  api: https://git.disroot.org/api/v1
+  download: https://git.disroot.org
