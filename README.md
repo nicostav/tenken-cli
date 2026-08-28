@@ -22,14 +22,31 @@ Or pass flags directly:
 tenken-cli --org my-org --policy policy.yaml
 ```
 
-You'll be prompted for a GitHub personal access token (masked input). A
-fine-grained PAT with admin-level read access is needed for full coverage;
-without it, affected checks are reported as `unknown` rather than silently
-passing or failing. `GITHUB_TOKEN` can be set instead of the prompt.
+You'll be prompted for a GitHub personal access token (masked input).
+`GITHUB_TOKEN` can be set instead of the prompt.
 
 A colored summary prints to the terminal. At the end you're asked whether
 to save the full JSON report, written to the working directory as
 `tenken-<org>-<timestamp>.json`.
+
+### Required PAT permissions
+
+Use a fine-grained PAT scoped to the organization being audited, with:
+
+| Scope | Permission | Access | Used for |
+|---|---|---|---|
+| Repository | Administration | Read | Branch protection, default workflow permissions |
+| Repository | Contents | Read | Branch listing, CODEOWNERS check |
+| Repository | Metadata | Read | Repo listing (included automatically on every fine-grained PAT) |
+| Repository | Actions | Read | Environment listing |
+| Repository | Secrets | Read | Secret name checks |
+| Repository | Variables | Read | Variable name checks |
+| Organization | Administration | Read | Org Actions permissions, org settings (default repo permission, 2FA requirement) |
+| Organization | Members | Read | Outside collaborator count |
+| Organization | Self-hosted runners | Read | Runner ephemeral check |
+
+A missing permission surfaces as `unknown` on the affected checks rather
+than a silent pass or failure.
 
 ## Policy configuration
 
