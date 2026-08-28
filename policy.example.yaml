@@ -94,26 +94,26 @@ branch_protection:
     - "release/*"
 
   # Test: "Branch Protection enabled" (Source Code & Repo Config).
-  # STATUS: PLANNED (GET /repos/{owner}/{repo}/branches/{branch}/protection)
+  # STATUS: IMPLEMENTED
   required: true
 
   # Test: "Direct Pushes To Protected Branches is Disabled".
-  # STATUS: PLANNED (protection.required_pull_request_reviews present)
+  # STATUS: IMPLEMENTED
   require_pull_request: true
 
   # Test: "Merge Requests need to be Reviewed". Minimum approving
-  # reviewer count before merge.
-  # STATUS: PLANNED (required_pull_request_reviews.required_approving_review_count)
+  # reviewer count before merge (a repo requiring MORE than this passes).
+  # STATUS: IMPLEMENTED
   required_approving_review_count: 1
 
   # Test: "Stale Review Dismissal".
-  # STATUS: PLANNED (required_pull_request_reviews.dismiss_stale_reviews)
+  # STATUS: IMPLEMENTED
   dismiss_stale_reviews: true
 
   # Test: "CODEOWNERS Coverage" combined with "Pipeline Config Changes are
   # Reviewed" (requires a CODEOWNERS file to exist -- see repo.require_codeowners_file
-  # below -- plus this setting).
-  # STATUS: PLANNED (required_pull_request_reviews.require_code_owner_reviews)
+  # below, which is still PLANNED -- plus this setting).
+  # STATUS: IMPLEMENTED
   require_code_owner_reviews: true
 
   # Test: "Admin Branch Protection Enforcement" ("Include administrators").
@@ -121,19 +121,19 @@ branch_protection:
   # small, audited group -- that granularity needs GitHub's newer
   # Rulesets API (bypass actors), not classic branch protection, and
   # isn't represented here.
-  # STATUS: PLANNED (protection.enforce_admins.enabled)
+  # STATUS: IMPLEMENTED
   enforce_admins: true
 
   # Test: "Force Push Prevention".
-  # STATUS: PLANNED (protection.allow_force_pushes.enabled must be false)
+  # STATUS: IMPLEMENTED
   allow_force_pushes: false
 
   # Test: "Protected Branch Deletion is Restricted".
-  # STATUS: PLANNED (protection.allow_deletions.enabled must be false)
+  # STATUS: IMPLEMENTED
   allow_deletions: false
 
   # Test: "Signed Commit Enforcement".
-  # STATUS: PLANNED (protection.required_signatures.enabled)
+  # STATUS: IMPLEMENTED
   require_signed_commits: true
 
 # Repo-level settings, evaluated per repo in scope.

@@ -44,6 +44,20 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 		}
 	}
 
+	for _, repo := range r.Repos {
+		printf("\n%s %s\n", c.bold("repo:"), repo.Name)
+		for _, f := range repo.Findings {
+			check := f.Check
+			if f.Branch != "" {
+				check = fmt.Sprintf("%s (%s)", check, f.Branch)
+			}
+			printf("  %s %s\n", c.badge(f.Status), check)
+			if f.Detail != "" {
+				printf("            %s\n", f.Detail)
+			}
+		}
+	}
+
 	return err
 }
 

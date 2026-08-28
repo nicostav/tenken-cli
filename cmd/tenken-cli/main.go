@@ -78,6 +78,11 @@ func run() error {
 
 	finding := policy.EvaluateOrgActionsPermissions(perms, pol)
 
+	repoReports, err := collectRepoReports(ctx, client, org, pol)
+	if err != nil {
+		return err
+	}
+
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
 			Timestamp:  time.Now().UTC(),
@@ -88,6 +93,7 @@ func run() error {
 			ActionsPermissions: perms,
 			Findings:           []policy.Finding{finding},
 		},
+		Repos: repoReports,
 	}
 
 	if err := report.PrintSummary(os.Stderr, rpt, colorEnabled()); err != nil {

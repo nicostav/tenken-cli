@@ -25,6 +25,7 @@ const (
 // Finding is one policy check's result.
 type Finding struct {
 	Check  string `json:"check"`
+	Branch string `json:"branch,omitempty"` // set for per-branch checks; empty for org-level checks
 	Status Status `json:"status"`
 	Detail string `json:"detail,omitempty"`
 }
@@ -38,7 +39,7 @@ func EvaluateOrgActionsPermissions(collected *ghinternal.OrgActionsPermissions, 
 		return Finding{
 			Check:  check,
 			Status: StatusUnknown,
-			Detail: "insufficient token scope (403) to read org Actions permissions",
+			Detail: fmt.Sprintf("could not read org Actions permissions: %s", collected.UnknownReason),
 		}
 	}
 

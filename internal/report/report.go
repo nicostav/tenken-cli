@@ -14,8 +14,9 @@ import (
 
 // Report is the full JSON output for one audit run.
 type Report struct {
-	RunMetadata RunMetadata `json:"run_metadata"`
-	Org         OrgReport   `json:"org"`
+	RunMetadata RunMetadata  `json:"run_metadata"`
+	Org         OrgReport    `json:"org"`
+	Repos       []RepoReport `json:"repos"`
 }
 
 // RunMetadata records what produced this report.
@@ -29,6 +30,13 @@ type RunMetadata struct {
 type OrgReport struct {
 	ActionsPermissions *github.OrgActionsPermissions `json:"actions_permissions"`
 	Findings           []policy.Finding              `json:"findings"`
+}
+
+// RepoReport holds one repository's collected data and findings.
+type RepoReport struct {
+	Name             string                    `json:"name"`
+	BranchProtection []github.BranchProtection `json:"branch_protection"`
+	Findings         []policy.Finding          `json:"findings"`
 }
 
 // Write encodes r as indented JSON to w.
