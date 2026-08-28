@@ -33,7 +33,7 @@ func run() error {
 	policyFlag := flag.String("policy", "", "path to policy YAML file (required unless run with no args)")
 	flag.Parse()
 
-	if err := printBanner(os.Stderr, startedAt); err != nil {
+	if err := printBanner(os.Stderr, startedAt, colorEnabled()); err != nil {
 		return fmt.Errorf("print banner: %w", err)
 	}
 
