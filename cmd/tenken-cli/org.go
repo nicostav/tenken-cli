@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
@@ -14,6 +15,8 @@ import (
 // "Architecture" section -- the actual API calls live in ghclient and the
 // actual pass/fail logic lives in policy.
 func collectOrgReport(ctx context.Context, client *ghclient.Client, org string, pol policy.Policy) (report.OrgReport, error) {
+	fmt.Fprintln(os.Stderr, "checking org-level settings...")
+
 	perms, err := client.GetOrgActionsPermissions(ctx, org)
 	if err != nil {
 		return report.OrgReport{}, fmt.Errorf("collect org actions permissions: %w", err)

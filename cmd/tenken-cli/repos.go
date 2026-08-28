@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
@@ -13,17 +14,30 @@ import (
 // repo in org and evaluates the results against pol. This is wiring only
 // -- see CLAUDE.md's "Architecture" section -- the actual API calls live
 // in ghclient and the actual pass/fail logic lives in policy.
+//
+// Each repo does several sequential API calls (branches, protection,
+// codeowners, workflow permissions, environments, secrets), which can take
+// a while on a large org -- a progress line per repo on stderr is the only
+// signal the run hasn't hung, since nothing else prints until the whole
+// audit finishes.
 func collectRepoReports(ctx context.Context, client *ghclient.Client, org string, pol policy.Policy) ([]report.RepoReport, error) {
-	repos, err := client.ListRepos(ctx, org)
+	fmt.Fprintln(os.Stderr, "listing repos...")
+
+	all, err := client.ListRepos(ctx, org)
 	if err != nil {
 		return nil, fmt.Errorf("list repos: %w", err)
 	}
 
-	var reports []report.RepoReport
-	for _, repo := range repos {
-		if repo.Archived {
-			continue
+	active := make([]ghclient.Repo, 0, len(all))
+	for _, repo := range all {
+		if !repo.Archived {
+			active = append(active, repo)
 		}
+	}
+
+	reports := make([]report.RepoReport, 0, len(active))
+	for i, repo := range active {
+		fmt.Fprintf(os.Stderr, "[%d/%d] checking %s...\n", i+1, len(active), repo.Name)
 
 		rr, err := collectRepoReport(ctx, client, org, repo, pol)
 		if err != nil {
