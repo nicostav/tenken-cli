@@ -16,6 +16,12 @@ import (
 type Policy struct {
 	Org              OrgPolicy              `yaml:"org"`
 	BranchProtection BranchProtectionPolicy `yaml:"branch_protection"`
+	Repo             RepoPolicy             `yaml:"repo"`
+	Workflows        WorkflowsPolicy        `yaml:"workflows"`
+	SecurityFeatures SecurityFeaturesPolicy `yaml:"security_features"`
+	Environments     EnvironmentsPolicy     `yaml:"environments"`
+	Runners          RunnersPolicy          `yaml:"runners"`
+	Secrets          SecretsPolicy          `yaml:"secrets"`
 }
 
 // OrgPolicy holds org-level policy thresholds.
@@ -23,6 +29,71 @@ type OrgPolicy struct {
 	// AllowedActions is the required value of the org's Actions
 	// "allowed_actions" setting (e.g. "selected", "local_only", "all").
 	AllowedActions string `yaml:"allowed_actions"`
+
+	// DefaultRepositoryPermission is the required value of the org's
+	// default repository permission (e.g. "read", "write", "admin", "none").
+	DefaultRepositoryPermission string `yaml:"default_repository_permission"`
+
+	RequireTwoFactorAuthentication bool `yaml:"require_two_factor_authentication"`
+
+	// OutsideCollaboratorsMax is an optional upper bound on the org's
+	// outside collaborator count. Nil (key omitted from YAML) means the
+	// count is only reported, not evaluated pass/fail, since "reviewed
+	// and limited" is ultimately a human judgment this tool can only
+	// inform, not decide.
+	OutsideCollaboratorsMax *int `yaml:"outside_collaborators_max"`
+}
+
+// RepoPolicy holds repo-level policy thresholds, evaluated per repo.
+type RepoPolicy struct {
+	RequireCodeownersFile bool `yaml:"require_codeowners_file"`
+	AllowForking          bool `yaml:"allow_forking"`
+}
+
+// WorkflowsPolicy holds Actions workflow token permission thresholds.
+type WorkflowsPolicy struct {
+	// DefaultPermissions is the required value of a repo's default
+	// GITHUB_TOKEN permissions for Actions workflows (e.g. "read", "write").
+	DefaultPermissions string `yaml:"default_permissions"`
+}
+
+// SecurityFeaturesPolicy holds GitHub's built-in security & analysis
+// feature requirements, evaluated per repo from Repository.SecurityAndAnalysis.
+type SecurityFeaturesPolicy struct {
+	RequireSecretScanning               bool `yaml:"require_secret_scanning"`
+	RequireSecretScanningPushProtection bool `yaml:"require_secret_scanning_push_protection"`
+	RequireCodeScanning                 bool `yaml:"require_code_scanning"`
+	RequireDependabotSecurityUpdates    bool `yaml:"require_dependabot_security_updates"`
+}
+
+// EnvironmentsPolicy holds required protection settings for GitHub
+// Environments matching ProductionNames.
+type EnvironmentsPolicy struct {
+	ProductionNames []string `yaml:"production_names"`
+
+	RequireReviewers bool `yaml:"require_reviewers"`
+	MinReviewers     int  `yaml:"min_reviewers"`
+
+	RequireDeploymentBranchPolicy bool `yaml:"require_deployment_branch_policy"`
+
+	// AllowedDeploymentBranches is not currently evaluated -- see
+	// CLAUDE.md's "Policy configuration": the collection layer only
+	// resolves whether a branch policy exists (protected_branches or
+	// custom_branch_policies), not the specific branch name patterns a
+	// custom policy allows, which would need a second per-environment API
+	// call. Kept here so the schema is ready once that's added.
+	AllowedDeploymentBranches []string `yaml:"allowed_deployment_branches"`
+}
+
+// RunnersPolicy holds self-hosted Actions runner requirements.
+type RunnersPolicy struct {
+	RequireEphemeral bool `yaml:"require_ephemeral"`
+}
+
+// SecretsPolicy holds Actions secret/variable name checks -- names only,
+// never values, per CLAUDE.md's "Auth" section.
+type SecretsPolicy struct {
+	DisallowDebugVariables []string `yaml:"disallow_debug_variables"`
 }
 
 // BranchProtectionPolicy holds the required branch protection settings,

@@ -28,15 +28,23 @@ type RunMetadata struct {
 
 // OrgReport holds org-level collected data and findings.
 type OrgReport struct {
-	ActionsPermissions *github.OrgActionsPermissions `json:"actions_permissions"`
-	Findings           []policy.Finding              `json:"findings"`
+	ActionsPermissions   *github.OrgActionsPermissions `json:"actions_permissions"`
+	Settings             *github.OrgSettings           `json:"settings"`
+	OutsideCollaborators *github.OutsideCollaborators  `json:"outside_collaborators"`
+	Runners              *github.RunnerList            `json:"runners"`
+	Findings             []policy.Finding              `json:"findings"`
 }
 
 // RepoReport holds one repository's collected data and findings.
 type RepoReport struct {
-	Name             string                    `json:"name"`
-	BranchProtection []github.BranchProtection `json:"branch_protection"`
-	Findings         []policy.Finding          `json:"findings"`
+	Name                string                      `json:"name"`
+	Settings            github.Repo                 `json:"settings"`
+	BranchProtection    []github.BranchProtection   `json:"branch_protection"`
+	Codeowners          *github.CodeownersCheck     `json:"codeowners"`
+	WorkflowPermissions *github.WorkflowPermissions `json:"workflow_permissions"`
+	Environments        *github.EnvironmentList     `json:"environments"`
+	SecretNames         *github.SecretNames         `json:"secret_names"`
+	Findings            []policy.Finding            `json:"findings"`
 }
 
 // Write encodes r as indented JSON to w.

@@ -80,8 +80,8 @@ func TestEvaluateBranchProtection(t *testing.T) {
 			if f.Status != StatusPass {
 				t.Errorf("check %s: status = %q, want pass (detail: %q)", f.Check, f.Status, f.Detail)
 			}
-			if f.Branch != "main" {
-				t.Errorf("check %s: branch = %q, want %q", f.Check, f.Branch, "main")
+			if f.Target != "main" {
+				t.Errorf("check %s: branch = %q, want %q", f.Check, f.Target, "main")
 			}
 		}
 	})

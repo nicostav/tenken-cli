@@ -36,7 +36,7 @@ func EvaluateBranchProtection(collected *ghinternal.BranchProtection, p Policy) 
 	if collected.Unknown {
 		return []Finding{{
 			Check:  "branch_protection",
-			Branch: collected.Branch,
+			Target: collected.Branch,
 			Status: StatusUnknown,
 			Detail: fmt.Sprintf("could not read branch protection: %s", collected.UnknownReason),
 		}}
@@ -51,7 +51,7 @@ func EvaluateBranchProtection(collected *ghinternal.BranchProtection, p Policy) 
 		} else {
 			detail = ""
 		}
-		findings = append(findings, Finding{Check: check, Branch: collected.Branch, Status: status, Detail: detail})
+		findings = append(findings, Finding{Check: check, Target: collected.Branch, Status: status, Detail: detail})
 	}
 
 	add("branch_protection.required", collected.Protected == bp.Required,

@@ -24,8 +24,12 @@ const (
 
 // Finding is one policy check's result.
 type Finding struct {
-	Check  string `json:"check"`
-	Branch string `json:"branch,omitempty"` // set for per-branch checks; empty for org-level checks
+	Check string `json:"check"`
+	// Target identifies which item within a repo this finding is about --
+	// a branch name, environment name, runner name, secret/variable name,
+	// etc. Empty for org-level or whole-repo checks that have only one
+	// possible result.
+	Target string `json:"target,omitempty"`
 	Status Status `json:"status"`
 	Detail string `json:"detail,omitempty"`
 }

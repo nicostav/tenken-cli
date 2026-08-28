@@ -71,12 +71,10 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "warning: token has no expiration set")
 	}
 
-	perms, err := client.GetOrgActionsPermissions(ctx, org)
+	orgReport, err := collectOrgReport(ctx, client, org, pol)
 	if err != nil {
-		return fmt.Errorf("collect org actions permissions: %w", err)
+		return err
 	}
-
-	finding := policy.EvaluateOrgActionsPermissions(perms, pol)
 
 	repoReports, err := collectRepoReports(ctx, client, org, pol)
 	if err != nil {
@@ -89,10 +87,7 @@ func run() error {
 			Org:        org,
 			PolicyFile: policyPath,
 		},
-		Org: report.OrgReport{
-			ActionsPermissions: perms,
-			Findings:           []policy.Finding{finding},
-		},
+		Org:   orgReport,
 		Repos: repoReports,
 	}
 

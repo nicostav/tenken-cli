@@ -54,35 +54,44 @@ org:
   # Required value of the org's default repository permission
   # (Settings > Member privileges > Base permissions). Should normally be
   # "read" so members don't get write access to every repo by default.
-  # STATUS: PLANNED (GET /orgs/{org} -> default_repository_permission)
+  # STATUS: IMPLEMENTED. NOTE: GitHub's GET /orgs/{org} response reports
+  # this value under the JSON key default_repository_settings, not
+  # default_repository_permission (that field name is write-only, used by
+  # the Edit call) -- go-github models these as two separate struct
+  # fields, and this check reads the correct one.
   default_repository_permission: read
 
   # Test: "Least-Privilege Organization Role Assignment" (Access Control).
   # Requires org members to have 2FA enabled.
-  # STATUS: PLANNED (GET /orgs/{org} -> two_factor_requirement_enabled)
+  # STATUS: IMPLEMENTED
   require_two_factor_authentication: true
 
   # Test: "Outside Collaborator Access Review" (Access Control). Optional
   # upper bound on outside collaborator count; omit this key to just
   # report the count without a pass/fail threshold, since "reviewed and
   # limited" is ultimately a human judgment this tool can only inform.
-  # STATUS: PLANNED (GET /orgs/{org}/outside_collaborators)
+  # STATUS: IMPLEMENTED. NOTE: this endpoint only works when the token's
+  # owner is an org owner -- a 403 here most likely means that, not a
+  # missing permission category.
   outside_collaborators_max: 10
 
   # Test: "Fine-Grained PAT Enforcement" (Access Control). Require the org
   # to mandate admin approval for fine-grained PATs, and restrict classic
   # PAT access.
-  # STATUS: NEEDS RESEARCH -- GitHub exposes fine-grained PAT approval
-  # policy via the "Personal access token requests" org settings/API, but
-  # the exact REST endpoint wasn't confirmed here.
+  # STATUS: NOT IMPLEMENTED, NEEDS RESEARCH -- no stable go-github v90
+  # method was found for either the fine-grained PAT approval policy or
+  # the classic PAT restriction setting; these may only be reachable via
+  # undocumented/preview endpoints or the web UI. Left un-implemented
+  # rather than guessed at.
   require_fine_grained_pat_approval: true
   restrict_classic_pat_access: true
 
   # Test: "Organization Audit Log Enablement" (Audit Trail). Org audit log
   # capturing Actions usage, secret access, and permission changes.
-  # STATUS: NEEDS RESEARCH -- the audit-log REST/GraphQL API is
-  # Enterprise Cloud-gated; on lower plans this check may not be
-  # verifiable at all and should report "unknown" rather than fail.
+  # STATUS: NOT IMPLEMENTED, NEEDS RESEARCH -- the audit-log REST/GraphQL
+  # API is Enterprise Cloud-gated; on lower plans this check may not be
+  # verifiable at all and should report "unknown" rather than fail. Left
+  # un-implemented pending confirmation of plan-gating behavior.
   require_audit_log_enabled: true
 
 # Applies to branches matching any of the given patterns (typically your
@@ -141,11 +150,11 @@ repo:
   # Test: "CODEOWNERS Coverage" (Source Code & Repo Config). Require a
   # CODEOWNERS file to exist (checked in .github/, root, or docs/ per
   # GitHub's lookup order).
-  # STATUS: PLANNED (GET /repos/{owner}/{repo}/contents/.github/CODEOWNERS, 404 = missing)
+  # STATUS: IMPLEMENTED
   require_codeowners_file: true
 
   # Test: "Private Repository Forking is Restricted".
-  # STATUS: PLANNED (GET /repos/{owner}/{repo} -> allow_forking must be false)
+  # STATUS: IMPLEMENTED
   allow_forking: false
 
 # GitHub Actions workflow-token permission settings.
@@ -153,8 +162,10 @@ workflows:
   # Test: "Minimal Pipeline Permissions" (Pipeline Config). Default
   # GITHUB_TOKEN permissions for the repo/org should be read-only, not
   # write-all.
-  # STATUS: PLANNED (GET /repos/{owner}/{repo}/actions/permissions/workflow
-  # or the org-level equivalent -> default_workflow_permissions)
+  # STATUS: IMPLEMENTED (repo-level only; a repo that inherits an
+  # org-level default rather than setting its own isn't distinguished
+  # from one that explicitly matches -- both just read as the effective
+  # value GitHub reports for the repo).
   default_permissions: read
 
 # GitHub's built-in security & analysis features
@@ -163,26 +174,26 @@ workflows:
 # parsing workflow content for specific scanning steps.
 security_features:
   # Test: "Pipeline Secrets Scanning" (Security Gates in Pipeline).
-  # STATUS: PLANNED (security_and_analysis.secret_scanning.status)
+  # STATUS: IMPLEMENTED (security_and_analysis.secret_scanning.status,
+  # collected for free alongside the repo list -- no extra API call)
   require_secret_scanning: true
 
   # Bonus/adjacent to the above -- push protection blocks a commit
   # containing a detected secret rather than just alerting after the fact.
-  # STATUS: PLANNED (security_and_analysis.secret_scanning_push_protection.status)
+  # STATUS: IMPLEMENTED
   require_secret_scanning_push_protection: true
 
   # Test: "Automated SAST on Pull Requests" (Security Gates in Pipeline).
-  # Proxy only: confirms CodeQL/code scanning is enabled, not that it
-  # actually blocks merge on critical findings -- that also depends on
-  # branch protection "required status checks", which isn't modeled here.
-  # STATUS: PLANNED (security_and_analysis.advanced_security.status, or
-  # the code-scanning default-setup endpoint)
+  # Proxy only: confirms GitHub Advanced Security is enabled (which bundles
+  # code scanning), not that it actually blocks merge on critical findings
+  # -- that also depends on branch protection "required status checks",
+  # which isn't modeled here.
+  # STATUS: IMPLEMENTED (security_and_analysis.advanced_security.status)
   require_code_scanning: true
 
   # Test: "Dependency & SCA Scanning" (Security Gates in Pipeline) and
   # "Action Version Update Tracking" (Third Party Actions & Plugins).
-  # STATUS: PLANNED (security_and_analysis.dependabot_security_updates.status,
-  # and/or GET /repos/{owner}/{repo}/vulnerability-alerts)
+  # STATUS: IMPLEMENTED (security_and_analysis.dependabot_security_updates.status)
   require_dependabot_security_updates: true
 
 # GitHub Environments, matched by name, used for production-gate checks.
@@ -195,14 +206,18 @@ environments:
   # Env Promotion) and "Production Environment Protection Rules" (same
   # category). NOTE: the checklist's "four eyes principle" (2 distinct
   # approvers) maps to min_reviewers below, not just require_reviewers.
-  # STATUS: PLANNED (GET /repos/{owner}/{repo}/environments/{name} ->
-  # protection_rules[type=required_reviewers])
+  # STATUS: IMPLEMENTED
   require_reviewers: true
   min_reviewers: 2
 
   # Test: "Production Deployment Branch Restriction" (Deployment Controls
   # & Env Promotion).
-  # STATUS: PLANNED (environment.deployment_branch_policy)
+  # STATUS: IMPLEMENTED, PARTIAL -- only verifies that *some* deployment
+  # branch policy exists (protected_branches or custom_branch_policies).
+  # allowed_deployment_branches below is not evaluated: confirming the
+  # *specific* branch name patterns a custom policy allows needs a second
+  # per-environment API call (ListDeploymentBranchPolicies) this check
+  # doesn't make yet.
   require_deployment_branch_policy: true
   allowed_deployment_branches:
     - main
@@ -211,14 +226,16 @@ environments:
 # Self-hosted GitHub Actions runners.
 runners:
   # Test: "No Self-Hosted Runners on Public Repos" (Runner & Agent
-  # Security). Requires cross-referencing runner-group repo access
-  # against each repo's visibility.
-  # STATUS: PLANNED (GET /orgs/{org}/actions/runner-groups, cross-referenced
-  # with repo visibility)
+  # Security).
+  # STATUS: NOT IMPLEMENTED -- requires cross-referencing every runner
+  # group's repository access (GET /orgs/{org}/actions/runner-groups, then
+  # per-group ListRepositoryAccessRunnerGroup) against each repo's
+  # visibility. Deferred as too complex to get right in the same pass as
+  # the rest of this group; revisit as its own unit of work.
   disallow_self_hosted_on_public_repos: true
 
   # Test: "Ephemeral Runner Enforcement" (Runner & Agent Security).
-  # STATUS: PLANNED (GET /orgs/{org}/actions/runners -> runner.ephemeral)
+  # STATUS: IMPLEMENTED (org-level self-hosted runners only)
   require_ephemeral: true
 
 # Repo/org Actions secrets and variables -- names only, per CLAUDE.md
@@ -227,8 +244,8 @@ secrets:
   # Test: "Verbose Logging Disabled in Production" (Secrets & Credentials).
   # These debug flags can leak secrets into logs when set; flag their
   # presence as a secret/variable name, not by checking the value.
-  # STATUS: PLANNED (GET .../actions/secrets and .../actions/variables,
-  # compare names only)
+  # STATUS: IMPLEMENTED (repo-level secrets and variables only; org-level
+  # secrets/variables inherited by a repo are not separately checked)
   disallow_debug_variables:
     - ACTIONS_STEP_DEBUG
     - ACTIONS_RUNNER_DEBUG

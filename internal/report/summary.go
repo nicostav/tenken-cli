@@ -31,9 +31,20 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 
 	if perms := r.Org.ActionsPermissions; perms != nil {
 		printf("Actions permissions:\n")
-		printf("  allowed_actions:      %s\n", settingValue(perms.AllowedActions, perms.Unknown))
-		printf("  enabled_repositories: %s\n", settingValue(perms.EnabledRepositories, perms.Unknown))
+		printf("  allowed_actions:      %s\n", settingValue(perms.AllowedActions, perms.Unknown, perms.UnknownReason))
+		printf("  enabled_repositories: %s\n", settingValue(perms.EnabledRepositories, perms.Unknown, perms.UnknownReason))
 		printf("\n")
+	}
+
+	if s := r.Org.Settings; s != nil {
+		printf("Org settings:\n")
+		printf("  default_repository_permission: %s\n", settingValue(s.DefaultRepositoryPermission, s.Unknown, s.UnknownReason))
+		printf("  two_factor_requirement_enabled: %s\n", settingValue(fmt.Sprintf("%v", s.TwoFactorRequirementEnabled), s.Unknown, s.UnknownReason))
+		printf("\n")
+	}
+
+	if oc := r.Org.OutsideCollaborators; oc != nil {
+		printf("Outside collaborators: %s\n\n", settingValue(fmt.Sprintf("%d", oc.Count), oc.Unknown, oc.UnknownReason))
 	}
 
 	printf("Findings:\n")
@@ -48,8 +59,8 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 		printf("\n%s %s\n", c.bold("repo:"), repo.Name)
 		for _, f := range repo.Findings {
 			check := f.Check
-			if f.Branch != "" {
-				check = fmt.Sprintf("%s (%s)", check, f.Branch)
+			if f.Target != "" {
+				check = fmt.Sprintf("%s (%s)", check, f.Target)
 			}
 			printf("  %s %s\n", c.badge(f.Status), check)
 			if f.Detail != "" {
@@ -61,9 +72,9 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 	return err
 }
 
-func settingValue(v string, unknown bool) string {
+func settingValue(v string, unknown bool, unknownReason string) string {
 	if unknown {
-		return "(unknown -- insufficient token scope)"
+		return fmt.Sprintf("(unknown -- %s)", unknownReason)
 	}
 	if v == "" {
 		return "(empty)"

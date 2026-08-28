@@ -7,11 +7,22 @@ import (
 	gogithub "github.com/google/go-github/v90/github"
 )
 
-// Repo is the collection layer's minimal view of a repository, used to
-// enumerate what per-repo checks (branch protection, etc.) run against.
+// Repo is the collection layer's view of a repository. Fields beyond
+// Name/Archived are populated straight from the ListByOrg response, which
+// already includes them at no extra API cost -- e.g. Repository.GetSecurityAndAnalysis().
 type Repo struct {
-	Name     string
-	Archived bool
+	Name         string
+	Archived     bool
+	AllowForking bool
+
+	// Status strings as GitHub reports them (typically "enabled" or
+	// "disabled"), not pre-interpreted -- see CLAUDE.md's "Architecture"
+	// section: no policy logic in this layer. Empty if the repo's plan
+	// doesn't report the feature at all.
+	SecretScanningStatus               string
+	SecretScanningPushProtectionStatus string
+	AdvancedSecurityStatus             string
+	DependabotSecurityUpdatesStatus    string
 }
 
 // ListRepos lists every repository in org, across all pages. Unlike the
@@ -32,7 +43,16 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]Repo, error) {
 			return nil, fmt.Errorf("list repos for org %s: %w", org, err)
 		}
 		for _, r := range repos {
-			all = append(all, Repo{Name: r.GetName(), Archived: r.GetArchived()})
+			sa := r.GetSecurityAndAnalysis()
+			all = append(all, Repo{
+				Name:                               r.GetName(),
+				Archived:                           r.GetArchived(),
+				AllowForking:                       r.GetAllowForking(),
+				SecretScanningStatus:               sa.GetSecretScanning().GetStatus(),
+				SecretScanningPushProtectionStatus: sa.GetSecretScanningPushProtection().GetStatus(),
+				AdvancedSecurityStatus:             sa.GetAdvancedSecurity().GetStatus(),
+				DependabotSecurityUpdatesStatus:    sa.GetDependabotSecurityUpdates().GetStatus(),
+			})
 		}
 		if resp.NextPage == 0 {
 			break
