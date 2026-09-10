@@ -40,10 +40,12 @@ func run() error {
 		return fmt.Errorf("print banner: %w", err)
 	}
 
+	interactive := len(os.Args) == 1
+
 	var org, policyPath string
 	var pol policy.Policy
 	var err error
-	if len(os.Args) == 1 {
+	if interactive {
 		// No args at all: drop into the interactive menu instead of
 		// requiring flags. The menu loads the policy file itself (it
 		// needs it to show secret-scanning defaults) and returns the
@@ -112,12 +114,32 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "warning: token has no expiration set")
 	}
 
+	// Listed once, up front, right after the client is ready: this is what
+	// lets the interactive "which repos to scan for secrets" picker below
+	// offer real, currently-existing repo names instead of requiring them
+	// typed from memory, and the same list is then reused by
+	// collectRepoReports so the org isn't listed twice.
+	active, err := listActiveRepos(ctx, client, org)
+	if err != nil {
+		return err
+	}
+
+	if interactive && pol.SecretScanning.Mode == policy.SecretScanModeMarked {
+		names := make([]string, len(active))
+		for i, repo := range active {
+			names[i] = repo.Name
+		}
+		if err := runSecretScanningRepoPickerMenu(&pol, names); err != nil {
+			return err
+		}
+	}
+
 	orgReport, err := collectOrgReport(ctx, client, org, pol)
 	if err != nil {
 		return err
 	}
 
-	repoReports, err := collectRepoReports(ctx, client, org, token, ws, pol)
+	repoReports, err := collectRepoReports(ctx, client, org, token, ws, pol, active)
 	if err != nil {
 		return err
 	}

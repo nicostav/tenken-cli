@@ -17,17 +17,12 @@ import (
 // unexpectedly large repo can't stall the whole audit.
 const defaultSecretScanTimeout = 10 * time.Minute
 
-// collectRepoReports runs every per-repo check against each non-archived
-// repo in org and evaluates the results against pol. This is wiring only
-// -- see CLAUDE.md's "Architecture" section -- the actual API calls live
-// in ghclient and the actual pass/fail logic lives in policy.
-//
-// Each repo does several sequential API calls (branches, protection,
-// codeowners, workflow permissions, environments, secrets), which can take
-// a while on a large org -- a progress line per repo on stderr is the only
-// signal the run hasn't hung, since nothing else prints until the whole
-// audit finishes.
-func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *secrets.Workspace, pol policy.Policy) ([]report.RepoReport, error) {
+// listActiveRepos lists every non-archived repository in org. Called once,
+// up front -- before any secret-scanning repo picker and before the
+// per-repo audit loop -- so the same list backs both the interactive
+// "which repos should be scanned for secrets" picker in menu.go and
+// collectRepoReports below, instead of listing the org twice.
+func listActiveRepos(ctx context.Context, client *ghclient.Client, org string) ([]ghclient.Repo, error) {
 	fmt.Fprintln(os.Stderr, "listing repos...")
 
 	all, err := client.ListRepos(ctx, org)
@@ -41,7 +36,22 @@ func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token
 			active = append(active, repo)
 		}
 	}
+	return active, nil
+}
 
+// collectRepoReports runs every per-repo check against each repo in active
+// and evaluates the results against pol. This is wiring only -- see
+// CLAUDE.md's "Architecture" section -- the actual API calls live in
+// ghclient and the actual pass/fail logic lives in policy. active is
+// expected to already be filtered to non-archived repos -- see
+// listActiveRepos, called once in main.go before this.
+//
+// Each repo does several sequential API calls (branches, protection,
+// codeowners, workflow permissions, environments, secrets), which can take
+// a while on a large org -- a progress line per repo on stderr is the only
+// signal the run hasn't hung, since nothing else prints until the whole
+// audit finishes.
+func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *secrets.Workspace, pol policy.Policy, active []ghclient.Repo) ([]report.RepoReport, error) {
 	reports := make([]report.RepoReport, 0, len(active))
 	for i, repo := range active {
 		fmt.Fprintf(os.Stderr, "[%d/%d] checking %s...\n", i+1, len(active), repo.Name)

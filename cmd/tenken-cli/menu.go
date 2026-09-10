@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -10,6 +11,12 @@ import (
 
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 )
+
+// maxRepoPickerHeight caps the secret-scanning repo picker's visible option
+// list so a large org doesn't blow past a normal terminal height -- huh
+// scrolls within whatever height it's given, and Filterable lets the
+// operator narrow the list by typing instead of scrolling.
+const maxRepoPickerHeight = 12
 
 // policyManualOption is the sentinel value for "let me type a path" in the
 // policy file select menu.
@@ -112,11 +119,14 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 	return org, policyPath, pol, nil
 }
 
-// runSecretScanningMenu prompts for secret_scanning.mode (and, depending
-// on the answer, include_repos or the full/shallow clone depth),
-// pre-filled from pol's values loaded from the policy file, and writes
-// whatever the operator confirms back into pol -- see runMenu's doc
-// comment on why this override is interactive-only and never persisted.
+// runSecretScanningMenu prompts for secret_scanning.mode and the
+// full/shallow clone depth, pre-filled from pol's values loaded from the
+// policy file, and writes whatever the operator confirms back into pol --
+// see runMenu's doc comment on why this override is interactive-only and
+// never persisted. It does NOT ask which repos to scan when mode is
+// "marked" -- that requires the live repo list, which isn't available
+// until after a token is obtained, so it's handled afterwards by
+// runSecretScanningRepoPickerMenu (see main.go's run for the ordering).
 func runSecretScanningMenu(pol *policy.Policy) error {
 	mode := pol.SecretScanning.Mode
 	switch mode {
@@ -126,7 +136,6 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 		mode = policy.SecretScanModeNone
 	}
 
-	includeRepos := strings.Join(pol.SecretScanning.IncludeRepos, ", ")
 	fullHistory := !pol.SecretScanning.Shallow
 
 	modeGroup := huh.NewGroup(
@@ -141,17 +150,6 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 			Value(&mode),
 	)
 
-	reposGroup := huh.NewGroup(
-		huh.NewInput().
-			Title("Repos to scan").
-			Description("Comma-separated repo names.").
-			Placeholder("payments-api, infra-terraform").
-			Validate(huh.ValidateNotEmpty()).
-			Value(&includeRepos),
-	).WithHideFunc(func() bool {
-		return mode != policy.SecretScanModeMarked
-	})
-
 	depthGroup := huh.NewGroup(
 		huh.NewConfirm().
 			Title("Scan full commit history?").
@@ -163,17 +161,97 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 		return mode == policy.SecretScanModeNone
 	})
 
-	form := huh.NewForm(modeGroup, reposGroup, depthGroup).WithTheme(tenkenTheme())
+	form := huh.NewForm(modeGroup, depthGroup).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
 		return fmt.Errorf("run secret scanning menu: %w", err)
 	}
 
 	pol.SecretScanning.Mode = mode
 	pol.SecretScanning.Shallow = !fullHistory
-	if mode == policy.SecretScanModeMarked {
-		pol.SecretScanning.IncludeRepos = splitRepoNames(includeRepos)
+
+	return nil
+}
+
+// runSecretScanningRepoPickerMenu asks which repos to scan for secrets by
+// presenting repoNames (the org's actual, currently-existing non-archived
+// repos, from listActiveRepos) as a filterable multi-select, instead of
+// requiring the operator to type exact repo names from memory. It's a
+// no-op unless pol.SecretScanning.Mode is "marked". Any names already in
+// pol.SecretScanning.IncludeRepos (loaded from the policy file) that still
+// exist in repoNames come pre-checked, so re-running an engagement's
+// policy file doesn't lose a previous selection; stale names that no
+// longer exist are silently dropped from the default rather than offered.
+//
+// If the org has no repos to pick from, this falls back to the old
+// type-the-names input (runSecretScanningManualRepoMenu) rather than
+// showing an empty, unusable picker.
+func runSecretScanningRepoPickerMenu(pol *policy.Policy, repoNames []string) error {
+	if pol.SecretScanning.Mode != policy.SecretScanModeMarked {
+		return nil
 	}
 
+	if len(repoNames) == 0 {
+		fmt.Fprintln(os.Stderr, "warning: no repositories found to pick from; falling back to manual entry")
+		return runSecretScanningManualRepoMenu(pol)
+	}
+
+	existing := make(map[string]bool, len(repoNames))
+	for _, name := range repoNames {
+		existing[name] = true
+	}
+	selected := make([]string, 0, len(pol.SecretScanning.IncludeRepos))
+	for _, name := range pol.SecretScanning.IncludeRepos {
+		if existing[name] {
+			selected = append(selected, name)
+		}
+	}
+
+	options := make([]huh.Option[string], 0, len(repoNames))
+	for _, name := range repoNames {
+		options = append(options, huh.NewOption(name, name))
+	}
+
+	height := len(options) + 2
+	if height > maxRepoPickerHeight {
+		height = maxRepoPickerHeight
+	}
+
+	form := huh.NewForm(huh.NewGroup(
+		huh.NewMultiSelect[string]().
+			Title("Repos to scan for secrets").
+			Description("Space to toggle, type to filter, enter to confirm.").
+			Filterable(true).
+			Height(height).
+			Options(options...).
+			Value(&selected),
+	)).WithTheme(tenkenTheme())
+	if err := form.Run(); err != nil {
+		return fmt.Errorf("run secret scanning repo picker: %w", err)
+	}
+
+	pol.SecretScanning.IncludeRepos = selected
+	return nil
+}
+
+// runSecretScanningManualRepoMenu is the fallback comma-separated-names
+// input used when there's no live repo list to build a picker from -- see
+// runSecretScanningRepoPickerMenu.
+func runSecretScanningManualRepoMenu(pol *policy.Policy) error {
+	includeRepos := strings.Join(pol.SecretScanning.IncludeRepos, ", ")
+
+	form := huh.NewForm(huh.NewGroup(
+		huh.NewInput().
+			Title("Repos to scan").
+			Description("Comma-separated repo names.").
+			Placeholder("payments-api, infra-terraform").
+			Validate(huh.ValidateNotEmpty()).
+			Value(&includeRepos),
+	)).WithTheme(tenkenTheme())
+	if err := form.Run(); err != nil {
+		return fmt.Errorf("run secret scanning repo menu: %w", err)
+	}
+
+	pol.SecretScanning.IncludeRepos = splitRepoNames(includeRepos)
 	return nil
 }
 
