@@ -249,3 +249,41 @@ secrets:
   disallow_debug_variables:
     - ACTIONS_STEP_DEBUG
     - ACTIONS_RUNNER_DEBUG
+
+# Clones repos locally and scans their full commit history for leaked
+# credentials with betterleaks (github.com/betterleaks/betterleaks) --
+# not a GitHub API check, so it's not in the original checklist mapping
+# above. Opt-in and off by default: cloning every repo in an org is a lot
+# more expensive than the API-only checks elsewhere in this file, so
+# STATUS: IMPLEMENTED, but mode defaults to "none" -- an engagement has to
+# explicitly turn this on. Requires git on PATH; the tool checks for that
+# and fails fast before doing anything else if it's missing and this is
+# enabled. Repos are cloned to a temporary, owner-only-permission
+# directory outside the project tree and removed as each repo's scan
+# finishes (and swept up on the next run if a crash ever left one behind)
+# -- never left on disk after the run. No extra GitHub PAT scope needed
+# beyond Repository: Contents: Read, already required above.
+secret_scanning:
+  # "all" scans every repo in scope, "marked" scans only the repos listed
+  # in include_repos below, "none" (the default) scans nothing.
+  mode: none
+
+  # Only consulted when mode is "marked".
+  include_repos:
+    - payments-api
+    - infra-terraform
+
+  # false (the default) clones full history across every branch, which is
+  # what lets the scan find a secret that was committed and later
+  # deleted -- the main reason to run this check at all. true clones only
+  # the tip commit of the default branch: much faster, but blind to
+  # anything already removed from HEAD.
+  shallow: false
+
+  # betterleaks rule IDs treated as known false positives for this
+  # engagement and excluded from findings.
+  ignore_rules: []
+
+  # Per-repo clone+scan timeout. 0 (the default) uses the tool's built-in
+  # default rather than disabling the timeout.
+  timeout_seconds: 0

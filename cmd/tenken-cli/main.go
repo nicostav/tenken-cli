@@ -9,7 +9,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -17,6 +19,7 @@ import (
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
+	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
 func main() {
@@ -38,11 +41,16 @@ func run() error {
 	}
 
 	var org, policyPath string
+	var pol policy.Policy
+	var err error
 	if len(os.Args) == 1 {
 		// No args at all: drop into the interactive menu instead of
-		// requiring flags.
-		var err error
-		org, policyPath, err = runMenu()
+		// requiring flags. The menu loads the policy file itself (it
+		// needs it to show secret-scanning defaults) and returns the
+		// possibly-interactively-overridden result -- see runMenu's doc
+		// comment. The flag-driven path below never overrides anything
+		// interactively, so it loads the file as-is.
+		org, policyPath, pol, err = runMenu()
 		if err != nil {
 			return err
 		}
@@ -52,11 +60,33 @@ func run() error {
 			return fmt.Errorf("--org and --policy are required")
 		}
 		org, policyPath = *orgFlag, *policyFlag
+
+		pol, err = policy.Load(policyPath)
+		if err != nil {
+			return fmt.Errorf("load policy: %w", err)
+		}
 	}
 
-	pol, err := policy.Load(policyPath)
-	if err != nil {
-		return fmt.Errorf("load policy: %w", err)
+	// Secret scanning clones repos locally, so it needs git on PATH and a
+	// scratch directory -- check and prepare both before prompting for a
+	// token, so a missing git fails fast rather than partway through the
+	// audit. See internal/secrets' package doc for why betterleaks rather
+	// than gitleaks.
+	var ws *secrets.Workspace
+	if policy.SecretScanningEnabled(pol) {
+		if err := secrets.CheckGitAvailable(); err != nil {
+			return fmt.Errorf("secret_scanning is enabled in policy but %w", err)
+		}
+		secrets.SweepStale()
+		ws, err = secrets.NewWorkspace()
+		if err != nil {
+			return fmt.Errorf("create scan workspace: %w", err)
+		}
+		defer func() {
+			if err := ws.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, "warning: could not remove scan workspace:", err)
+			}
+		}()
 	}
 
 	token, err := readToken()
@@ -69,7 +99,12 @@ func run() error {
 		return fmt.Errorf("build github client: %w", err)
 	}
 
-	ctx := context.Background()
+	// Cancelling ctx on SIGINT/SIGTERM (instead of a bespoke signal
+	// handler) lets a Ctrl-C during a clone or scan unwind through the
+	// same deferred ws.Close() as a normal exit, rather than leaving a
+	// clone behind on the operator's disk.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	if exp, err := client.TokenExpiration(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not check token expiration:", err)
@@ -82,16 +117,17 @@ func run() error {
 		return err
 	}
 
-	repoReports, err := collectRepoReports(ctx, client, org, pol)
+	repoReports, err := collectRepoReports(ctx, client, org, token, ws, pol)
 	if err != nil {
 		return err
 	}
 
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
-			Timestamp:  startedAt,
-			Org:        org,
-			PolicyFile: policyPath,
+			Timestamp:      startedAt,
+			Org:            org,
+			PolicyFile:     policyPath,
+			SecretScanning: pol.SecretScanning,
 		},
 		Org:   orgReport,
 		Repos: repoReports,

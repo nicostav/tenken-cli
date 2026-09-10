@@ -15,6 +15,12 @@ type Repo struct {
 	Archived     bool
 	AllowForking bool
 
+	// CloneURL is the repo's HTTPS clone URL, used by internal/secrets to
+	// clone the repo locally for secret scanning. Never carries a
+	// credential -- auth happens separately via GIT_ASKPASS, not an
+	// embedded URL token.
+	CloneURL string
+
 	// Status strings as GitHub reports them (typically "enabled" or
 	// "disabled"), not pre-interpreted -- see CLAUDE.md's "Architecture"
 	// section: no policy logic in this layer. Empty if the repo's plan
@@ -48,6 +54,7 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]Repo, error) {
 				Name:                               r.GetName(),
 				Archived:                           r.GetArchived(),
 				AllowForking:                       r.GetAllowForking(),
+				CloneURL:                           r.GetCloneURL(),
 				SecretScanningStatus:               sa.GetSecretScanning().GetStatus(),
 				SecretScanningPushProtectionStatus: sa.GetSecretScanningPushProtection().GetStatus(),
 				AdvancedSecurityStatus:             sa.GetAdvancedSecurity().GetStatus(),

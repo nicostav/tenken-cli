@@ -4,8 +4,10 @@ A CLI tool for auditing GitHub organization and repository settings
 relevant to CI/CD security reviews: branch protection, Actions
 permissions, workflow token permissions, environment protection rules,
 security features (secret scanning, code scanning, Dependabot), runner
-config, and more. Findings are evaluated against a per-engagement YAML
-policy file, so thresholds can change per customer without a rebuild.
+config, and more. It can also clone repos locally and scan their commit
+history for leaked credentials (see "Secret scanning" below). Findings
+are evaluated against a per-engagement YAML policy file, so thresholds
+can change per customer without a rebuild.
 
 ## Usage
 
@@ -59,6 +61,28 @@ tenken-cli --org customer-a --policy customer-a.yaml
 
 Each key is commented with which checklist item it maps to and whether
 it's implemented.
+
+## Secret scanning
+
+Set `secret_scanning.mode` to `all` or `marked` in your policy file to
+clone repos locally and scan their full commit history for leaked
+credentials, using [betterleaks](https://github.com/betterleaks/betterleaks)
+(the actively developed successor to gitleaks, which its maintainer has
+declared feature-complete). This is opt-in and off by default (`mode:
+none`) since it's a lot more expensive than the API-only checks elsewhere
+in this tool.
+
+Requires `git` on PATH -- checked at startup, before anything else runs,
+if secret scanning is enabled. Each repo is cloned into a temporary,
+owner-only-permission directory outside the project tree (not the working
+directory, not `$HOME`) and removed as soon as its scan finishes; nothing
+is left on disk after the run, including on a Ctrl-C mid-scan. No extra
+PAT scope is needed beyond `Repository: Contents: Read`, already required
+above.
+
+See `policy.example.yaml`'s `secret_scanning` block for the full set of
+options (`mode`, `include_repos`, `shallow`, `ignore_rules`,
+`timeout_seconds`).
 
 ## Building locally
 

@@ -22,6 +22,7 @@ type Policy struct {
 	Environments     EnvironmentsPolicy     `yaml:"environments"`
 	Runners          RunnersPolicy          `yaml:"runners"`
 	Secrets          SecretsPolicy          `yaml:"secrets"`
+	SecretScanning   SecretScanningPolicy   `yaml:"secret_scanning"`
 }
 
 // OrgPolicy holds org-level policy thresholds.
@@ -94,6 +95,58 @@ type RunnersPolicy struct {
 // never values, per CLAUDE.md's "Auth" section.
 type SecretsPolicy struct {
 	DisallowDebugVariables []string `yaml:"disallow_debug_variables"`
+}
+
+// SecretScanningPolicy configures cloning repos locally and scanning their
+// full commit history for leaked credentials with betterleaks
+// (CI-CD_Testing_Checklist_v0.53.xlsx, "Secrets & Credentials": hardcoded
+// secrets in repo history). Distinct from SecretsPolicy above, which only
+// checks Actions secret/variable *names* via the GitHub API -- this
+// clones and inspects actual repository content, so it's opt-in and
+// scoped per engagement rather than always-on.
+type SecretScanningPolicy struct {
+	// Mode selects which repos are in scope: "all", "marked" (only
+	// IncludeRepos), or "none". Defaults to "none" when the key is
+	// omitted -- see SecretScanningEnabled -- so an existing engagement's
+	// policy file doesn't silently start cloning every repo the first
+	// time this key exists in the schema.
+	Mode string `yaml:"mode"`
+
+	// IncludeRepos lists repos to scan when Mode is "marked". Ignored
+	// for any other Mode.
+	IncludeRepos []string `yaml:"include_repos"`
+
+	// Shallow clones only the tip commit of the default branch instead
+	// of full history. Much faster, but misses secrets that were
+	// committed and later deleted -- the main reason to run this check
+	// at all -- so false (full history) is the recommended default.
+	Shallow bool `yaml:"shallow"`
+
+	// IgnoreRules lists betterleaks rule IDs treated as known false
+	// positives for this engagement and excluded from findings.
+	IgnoreRules []string `yaml:"ignore_rules"`
+
+	// TimeoutSeconds bounds how long a single repo's clone+scan may run
+	// before it's abandoned and reported as an unknown finding, so one
+	// unexpectedly large repo can't stall the whole audit. 0 (the zero
+	// value when omitted) means "use the tool's built-in default", not
+	// "no timeout".
+	TimeoutSeconds int `yaml:"timeout_seconds"`
+}
+
+// SecretScanModeAll, SecretScanModeMarked, and SecretScanModeNone are the
+// valid values of SecretScanningPolicy.Mode.
+const (
+	SecretScanModeAll    = "all"
+	SecretScanModeMarked = "marked"
+	SecretScanModeNone   = "none"
+)
+
+// SecretScanningEnabled reports whether p.SecretScanning.Mode calls for
+// any repo to be cloned and scanned. False for both "none" and an omitted
+// key (Go's zero value "").
+func SecretScanningEnabled(p Policy) bool {
+	return p.SecretScanning.Mode == SecretScanModeAll || p.SecretScanning.Mode == SecretScanModeMarked
 }
 
 // BranchProtectionPolicy holds the required branch protection settings,

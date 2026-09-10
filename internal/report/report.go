@@ -10,6 +10,7 @@ import (
 
 	"git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
+	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
 // Report is the full JSON output for one audit run.
@@ -24,6 +25,14 @@ type RunMetadata struct {
 	Timestamp  time.Time `json:"timestamp"`
 	Org        string    `json:"org"`
 	PolicyFile string    `json:"policy_file"`
+
+	// SecretScanning is the secret-scanning config actually used for this
+	// run. The interactive menu can override PolicyFile's on-disk
+	// secret_scanning values for a single run (see cmd/tenken-cli's
+	// runMenu) -- recording the effective values here, rather than just
+	// pointing at PolicyFile, keeps the report accurate even when they
+	// diverge.
+	SecretScanning policy.SecretScanningPolicy `json:"secret_scanning"`
 }
 
 // OrgReport holds org-level collected data and findings.
@@ -44,7 +53,11 @@ type RepoReport struct {
 	WorkflowPermissions *github.WorkflowPermissions `json:"workflow_permissions"`
 	Environments        *github.EnvironmentList     `json:"environments"`
 	SecretNames         *github.SecretNames         `json:"secret_names"`
-	Findings            []policy.Finding            `json:"findings"`
+	// SecretScan is nil for a repo out of scope for secret scanning (see
+	// policy.ShouldScanRepo), not just empty -- distinguishing "not
+	// scanned" from "scanned, nothing found".
+	SecretScan *secrets.ScanResult `json:"secret_scan,omitempty"`
+	Findings   []policy.Finding    `json:"findings"`
 }
 
 // Write encodes r as indented JSON to w.

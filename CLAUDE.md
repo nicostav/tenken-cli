@@ -56,6 +56,27 @@ policy without touching API logic:
 `cmd/tenken-cli/main.go` wires the three together and handles CLI flags/auth
 prompt only — keep it thin.
 
+**Secret scanning** (`internal/secrets/`) is a second collection-layer
+source alongside `internal/github/`, feeding the same policy/report
+layers under the same contract (plain structs out, no policy logic, no
+output formatting) — except it collects by cloning a repo locally and
+scanning its commit history with betterleaks
+(`github.com/betterleaks/betterleaks`) instead of calling the GitHub
+REST API. gitleaks, betterleaks' predecessor, was declared
+feature-complete by its maintainer (security patches only from here);
+active detection-rule development moved to betterleaks, built by the
+same team — hence building on betterleaks rather than gitleaks. It's
+opt-in per engagement via `policy.SecretScanningPolicy` (`mode: all |
+marked | none`, defaulting to `none`), since cloning every repo in an org
+is far more expensive than the API-only checks. Requires `git` on PATH,
+checked at startup before anything else runs whenever it's enabled.
+Clones live in a temporary, owner-only-permission directory outside the
+project tree (`internal/secrets.Workspace`), removed as each repo's scan
+finishes and swept for orphans left by a crashed prior run at the start
+of the next one — see that package's doc comments for the full lifecycle,
+including how a SIGINT/SIGTERM mid-scan still cleans up via context
+cancellation rather than leaving a clone behind.
+
 ## Auth
 
 Interactive prompt (masked stdin) is the primary auth path — the tool asks
