@@ -281,7 +281,14 @@ secret_scanning:
   shallow: false
 
   # betterleaks rule IDs treated as known false positives for this
-  # engagement and excluded from findings.
+  # engagement and excluded from findings. betterleaks has no separate,
+  # narrower rule for hardcoded passwords -- generic-password (which
+  # matches any "password = ..."-shaped assignment or login(...) call) is
+  # the only one, and by far the noisiest rule in the default set, so it's
+  # a common candidate here, e.g.:
+  #   ignore_rules: [generic-password]
+  # The interactive menu (running tenken-cli with no flags) offers this as
+  # a dedicated toggle rather than requiring it typed here.
   ignore_rules: []
 
   # Per-repo clone+scan timeout. 0 (the default) uses the tool's built-in

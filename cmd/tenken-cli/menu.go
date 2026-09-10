@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -17,6 +18,16 @@ import (
 // scrolls within whatever height it's given, and Filterable lets the
 // operator narrow the list by typing instead of scrolling.
 const maxRepoPickerHeight = 12
+
+// commonNoisyRule is offered as its own toggle in the secret-scanning menu,
+// separate from the freeform "other rule IDs" field: betterleaks'
+// generic-password rule matches any "password = ..."-shaped assignment or
+// login(...) call, which makes it by far the most common source of
+// false-positive noise in practice -- it has no narrower replacement in
+// betterleaks' ruleset (it's the only rule for hardcoded password
+// literals), so the only way to cut that noise without hand-editing YAML
+// is to make excluding it a first-class option here.
+const commonNoisyRule = "generic-password"
 
 // policyManualOption is the sentinel value for "let me type a path" in the
 // policy file select menu.
@@ -119,14 +130,15 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 	return org, policyPath, pol, nil
 }
 
-// runSecretScanningMenu prompts for secret_scanning.mode and the
-// full/shallow clone depth, pre-filled from pol's values loaded from the
-// policy file, and writes whatever the operator confirms back into pol --
-// see runMenu's doc comment on why this override is interactive-only and
-// never persisted. It does NOT ask which repos to scan when mode is
-// "marked" -- that requires the live repo list, which isn't available
-// until after a token is obtained, so it's handled afterwards by
-// runSecretScanningRepoPickerMenu (see main.go's run for the ordering).
+// runSecretScanningMenu prompts for secret_scanning.mode, the full/shallow
+// clone depth, and which betterleaks rule IDs to ignore, pre-filled from
+// pol's values loaded from the policy file, and writes whatever the
+// operator confirms back into pol -- see runMenu's doc comment on why this
+// override is interactive-only and never persisted. It does NOT ask which
+// repos to scan when mode is "marked" -- that requires the live repo list,
+// which isn't available until after a token is obtained, so it's handled
+// afterwards by runSecretScanningRepoPickerMenu (see main.go's run for the
+// ordering).
 func runSecretScanningMenu(pol *policy.Policy) error {
 	mode := pol.SecretScanning.Mode
 	switch mode {
@@ -137,6 +149,8 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 	}
 
 	fullHistory := !pol.SecretScanning.Shallow
+	excludeCommonNoisyRule := slices.Contains(pol.SecretScanning.IgnoreRules, commonNoisyRule)
+	otherIgnoreRules := strings.Join(removeString(pol.SecretScanning.IgnoreRules, commonNoisyRule), ", ")
 
 	modeGroup := huh.NewGroup(
 		huh.NewSelect[string]().
@@ -161,13 +175,35 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 		return mode == policy.SecretScanModeNone
 	})
 
-	form := huh.NewForm(modeGroup, depthGroup).WithTheme(tenkenTheme())
+	ignoreRulesGroup := huh.NewGroup(
+		huh.NewConfirm().
+			Title(`Exclude the "generic-password" rule?`).
+			Description(`betterleaks' generic hardcoded-password rule matches any "password = ..."-shaped assignment or login(...) call, which makes it the noisiest rule in the default set. Excluding it drops password-literal matches from findings entirely for this run -- every other rule (API keys, tokens, private keys, etc.) is unaffected.`).
+			Affirmative("Exclude it").
+			Negative("Keep it").
+			Value(&excludeCommonNoisyRule),
+		huh.NewInput().
+			Title("Other rule IDs to ignore").
+			Description("Comma-separated betterleaks rule IDs, e.g. ones you've confirmed as false positives from a prior run's findings.").
+			Placeholder("generic-api-key").
+			Value(&otherIgnoreRules),
+	).WithHideFunc(func() bool {
+		return mode == policy.SecretScanModeNone
+	})
+
+	form := huh.NewForm(modeGroup, depthGroup, ignoreRulesGroup).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
 		return fmt.Errorf("run secret scanning menu: %w", err)
 	}
 
 	pol.SecretScanning.Mode = mode
 	pol.SecretScanning.Shallow = !fullHistory
+
+	ignoreRules := splitCommaList(otherIgnoreRules)
+	if excludeCommonNoisyRule {
+		ignoreRules = append([]string{commonNoisyRule}, ignoreRules...)
+	}
+	pol.SecretScanning.IgnoreRules = ignoreRules
 
 	return nil
 }
@@ -251,21 +287,35 @@ func runSecretScanningManualRepoMenu(pol *policy.Policy) error {
 		return fmt.Errorf("run secret scanning repo menu: %w", err)
 	}
 
-	pol.SecretScanning.IncludeRepos = splitRepoNames(includeRepos)
+	pol.SecretScanning.IncludeRepos = splitCommaList(includeRepos)
 	return nil
 }
 
-// splitRepoNames parses a comma-separated repo list from the secret
-// scanning menu's free-text input into trimmed, non-empty names.
-func splitRepoNames(s string) []string {
-	var names []string
+// splitCommaList parses a comma-separated free-text menu input (repo names,
+// rule IDs) into trimmed, non-empty items.
+func splitCommaList(s string) []string {
+	var items []string
 	for _, part := range strings.Split(s, ",") {
 		part = strings.TrimSpace(part)
 		if part != "" {
-			names = append(names, part)
+			items = append(items, part)
 		}
 	}
-	return names
+	return items
+}
+
+// removeString returns items with every occurrence of s removed, preserving
+// order. Used to pull commonNoisyRule out of an ignore-rules list loaded
+// from the policy file before showing the rest as the "other rule IDs"
+// field's default, since that rule gets its own toggle above it.
+func removeString(items []string, s string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if item != s {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 // yamlFilesIn lists *.yaml/*.yml files in dir, to offer as menu choices

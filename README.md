@@ -82,7 +82,12 @@ above.
 
 See `policy.example.yaml`'s `secret_scanning` block for the full set of
 options (`mode`, `include_repos`, `shallow`, `ignore_rules`,
-`timeout_seconds`).
+`timeout_seconds`). The interactive menu (no flags) can override the
+policy file's values for a single run, including which repos to scan
+(picked from the org's actual repo list) and whether to exclude
+betterleaks' `generic-password` rule -- a broad hardcoded-password-literal
+match with no narrower replacement in betterleaks' ruleset, and by far the
+noisiest rule in the default set.
 
 ## Building locally
 
