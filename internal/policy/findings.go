@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
 // Status is the outcome of evaluating one policy check against collected
@@ -32,6 +33,16 @@ type Finding struct {
 	Target string `json:"target,omitempty"`
 	Status Status `json:"status"`
 	Detail string `json:"detail,omitempty"`
+
+	// SecretScan is the raw scan match a check=="secret_scanning.finding"
+	// fail Finding was derived from (nil for every other Finding, and for
+	// a clean/unknown secret scan). It's excluded from JSON -- the raw
+	// match already appears in RepoReport.SecretScan, so this would just
+	// duplicate it -- and exists purely so the terminal summary can render
+	// a grouped-by-file, linked detail view without re-deriving which raw
+	// match a given Finding came from, or re-implementing this package's
+	// ignore_rules filtering in the report layer.
+	SecretScan *secrets.Finding `json:"-"`
 }
 
 // EvaluateOrgActionsPermissions checks a collected org Actions permissions

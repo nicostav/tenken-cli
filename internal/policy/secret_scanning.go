@@ -44,10 +44,11 @@ func EvaluateSecretScan(result *secrets.ScanResult, p Policy) []Finding {
 			continue
 		}
 		findings = append(findings, Finding{
-			Check:  check,
-			Target: fmt.Sprintf("%s:%d", f.File, f.StartLine),
-			Status: StatusFail,
-			Detail: fmt.Sprintf("rule %q matched at commit %s", f.RuleID, f.Commit),
+			Check:      check,
+			Target:     fmt.Sprintf("%s:%d", f.File, f.StartLine),
+			Status:     StatusFail,
+			Detail:     fmt.Sprintf("rule %q matched at commit %s", f.RuleID, f.Commit),
+			SecretScan: &f,
 		})
 	}
 	if len(findings) == 0 {

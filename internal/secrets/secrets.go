@@ -14,9 +14,17 @@
 package secrets
 
 // Finding is one secret-scanning match from a repo's commit history.
-// Deliberately carries no field that could hold the matched secret value,
-// even redacted -- see CLAUDE.md's "Auth" section ("secrets: names only,
-// never values"), extended here to scan results.
+//
+// Match and Secret carry the matched key/value text, but only in
+// partially-masked form (see secretMaskPercent in scan.go): CLAUDE.md's
+// "Auth" section rule of "secrets: names only, never values" is about the
+// GitHub-API-level secrets/variables inventory in internal/github, a
+// different kind of check (that one has no legitimate reason to ever see
+// the value). Here the entire point of the check is to surface a leaked
+// credential, so showing enough of it to confirm it's real and identify
+// which key it is -- without emitting the full, live, usable value into a
+// report file -- is the deliberate tradeoff. Never populate these fields
+// with an unmasked value.
 type Finding struct {
 	RuleID      string
 	Description string
@@ -26,6 +34,20 @@ type Finding struct {
 	Commit      string
 	Author      string
 	Date        string
+
+	// Match and Secret are partially masked -- see the type doc above.
+	// Match is the full matched text (often a "key = value"-shaped
+	// snippet); Secret is just the captured credential value.
+	Match  string
+	Secret string
+
+	// CommitURL and FileURL are GitHub web links for browsing straight to
+	// this finding -- the commit, and the file at that commit with the
+	// matched lines anchored. Empty when the clone URL isn't a
+	// recognizable https://github.com/<owner>/<repo> URL (e.g. some other
+	// git host), since a link can't be built in that case.
+	CommitURL string
+	FileURL   string
 }
 
 // ScanResult is the outcome of scanning one repository's commit history.

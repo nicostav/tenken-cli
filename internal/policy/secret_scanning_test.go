@@ -77,6 +77,9 @@ func TestEvaluateSecretScan(t *testing.T) {
 		if f.Target != "config/deploy.sh:12" {
 			t.Errorf("target = %q, want config/deploy.sh:12", f.Target)
 		}
+		if f.SecretScan == nil || f.SecretScan.RuleID != "aws-access-key" {
+			t.Errorf("SecretScan = %+v, want the raw match carried through for report rendering", f.SecretScan)
+		}
 	})
 
 	t.Run("a match on an ignored rule is excluded, leaving a pass", func(t *testing.T) {

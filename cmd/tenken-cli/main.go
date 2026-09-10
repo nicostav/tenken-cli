@@ -36,7 +36,8 @@ func run() error {
 	policyFlag := flag.String("policy", "", "path to policy YAML file (required unless run with no args)")
 	flag.Parse()
 
-	if err := printBanner(os.Stderr, startedAt, colorEnabled()); err != nil {
+	color := colorEnabled()
+	if err := printBanner(os.Stderr, startedAt, color); err != nil {
 		return fmt.Errorf("print banner: %w", err)
 	}
 
@@ -139,7 +140,7 @@ func run() error {
 		return err
 	}
 
-	repoReports, err := collectRepoReports(ctx, client, org, token, ws, pol, active)
+	repoReports, err := collectRepoReports(ctx, client, org, token, ws, pol, active, color)
 	if err != nil {
 		return err
 	}
@@ -155,7 +156,7 @@ func run() error {
 		Repos: repoReports,
 	}
 
-	if err := report.PrintSummary(os.Stderr, rpt, colorEnabled()); err != nil {
+	if err := report.PrintSummary(os.Stderr, rpt, color); err != nil {
 		return fmt.Errorf("print summary: %w", err)
 	}
 

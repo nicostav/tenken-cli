@@ -51,12 +51,12 @@ func listActiveRepos(ctx context.Context, client *ghclient.Client, org string) (
 // a while on a large org -- a progress line per repo on stderr is the only
 // signal the run hasn't hung, since nothing else prints until the whole
 // audit finishes.
-func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *secrets.Workspace, pol policy.Policy, active []ghclient.Repo) ([]report.RepoReport, error) {
+func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *secrets.Workspace, pol policy.Policy, active []ghclient.Repo, color bool) ([]report.RepoReport, error) {
 	reports := make([]report.RepoReport, 0, len(active))
 	for i, repo := range active {
 		fmt.Fprintf(os.Stderr, "[%d/%d] checking %s...\n", i+1, len(active), repo.Name)
 
-		rr, err := collectRepoReport(ctx, client, org, repo, token, ws, pol)
+		rr, err := collectRepoReport(ctx, client, org, repo, token, ws, pol, color)
 		if err != nil {
 			return nil, err
 		}
@@ -70,7 +70,7 @@ func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token
 // rather than aborting -- see CLAUDE.md's "Auth" section -- so a scope gap
 // on one check (e.g. missing Contents:Read for branch listing) doesn't
 // prevent the rest of this repo's checks from running.
-func collectRepoReport(ctx context.Context, client *ghclient.Client, org string, repo ghclient.Repo, token string, ws *secrets.Workspace, pol policy.Policy) (report.RepoReport, error) {
+func collectRepoReport(ctx context.Context, client *ghclient.Client, org string, repo ghclient.Repo, token string, ws *secrets.Workspace, pol policy.Policy, color bool) (report.RepoReport, error) {
 	rr := report.RepoReport{Name: repo.Name, Settings: repo}
 
 	branchList, err := client.ListBranches(ctx, org, repo.Name)
@@ -146,31 +146,33 @@ func collectRepoReport(ctx context.Context, client *ghclient.Client, org string,
 
 		scanFindings := policy.EvaluateSecretScan(scanResult, pol)
 		rr.Findings = append(rr.Findings, scanFindings...)
-		printSecretScanStatus(scanResult, scanFindings)
+		printSecretScanStatus(scanResult, scanFindings, color)
 	}
 
 	return rr, nil
 }
 
 // printSecretScanStatus prints an immediate, per-repo result line to
-// stderr right after a scan finishes -- unknown/clean/count-of-findings,
-// with one line per finding -- so a security-relevant result is visible
-// as it's discovered rather than only surfacing at the very end in the
-// full JSON report or the final colored summary. Derived from
-// scanFindings (policy.EvaluateSecretScan's output), not the raw
-// scanResult, so what's shown here always matches what the final summary
-// reports -- a finding on an ignore_rules-listed rule ID is filtered out
-// of both the same way.
-func printSecretScanStatus(result *secrets.ScanResult, scanFindings []policy.Finding) {
+// stderr right after a scan finishes -- unknown/clean/grouped-by-file
+// detail on any findings -- so a security-relevant result is visible as
+// it's discovered rather than only surfacing at the very end in the full
+// JSON report or the final colored summary. Derived from scanFindings
+// (policy.EvaluateSecretScan's output), not the raw scanResult, so what's
+// shown here always matches what the final summary reports -- a finding on
+// an ignore_rules-listed rule ID is filtered out of both the same way. The
+// detail rendering itself is report.PrintSecretFindings -- the same
+// function PrintSummary uses -- so a leaked credential looks identical
+// whichever of the two this run surfaces it through first.
+func printSecretScanStatus(result *secrets.ScanResult, scanFindings []policy.Finding, color bool) {
 	if result.Unknown {
 		fmt.Fprintf(os.Stderr, "  secret scan: unknown -- %s\n", result.UnknownReason)
 		return
 	}
 
-	var fails []policy.Finding
+	var fails []*secrets.Finding
 	for _, f := range scanFindings {
-		if f.Status == policy.StatusFail {
-			fails = append(fails, f)
+		if f.Status == policy.StatusFail && f.SecretScan != nil {
+			fails = append(fails, f.SecretScan)
 		}
 	}
 
@@ -180,7 +182,7 @@ func printSecretScanStatus(result *secrets.ScanResult, scanFindings []policy.Fin
 	}
 
 	fmt.Fprintf(os.Stderr, "  secret scan: %d finding(s)\n", len(fails))
-	for _, f := range fails {
-		fmt.Fprintf(os.Stderr, "    - %s: %s\n", f.Target, f.Detail)
+	if err := report.PrintSecretFindings(os.Stderr, color, fails); err != nil {
+		fmt.Fprintln(os.Stderr, "  warning: could not print secret scan findings:", err)
 	}
 }
