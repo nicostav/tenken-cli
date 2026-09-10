@@ -185,8 +185,8 @@ copied out when wanted.
 - A `Dockerfile.dev` (repo root) builds a local dev/debug image with the
   Go toolchain and Delve pre-installed, so `make debug` doesn't reinstall
   Delve on every invocation. `make dev-image` builds/rebuilds it; the
-  `build`/`run`/`debug`/`test`/`fmt`/`tidy` Makefile targets depend on it
-  automatically. Bump the pinned Delve version and/or `GO_VERSION` build
+  `build`/`run`/`debug`/`test`/`fmt`/`tidy`/`licenses` Makefile targets
+  depend on it automatically. Bump the pinned Delve version and/or `GO_VERSION` build
   arg deliberately (see comments in the file) rather than switching either
   to a floating "latest" tag, to keep dev builds reproducible.
 - A `Makefile` (repo root) wraps all of the above as `make build`, `make
@@ -240,6 +240,16 @@ is pinned to an exact version instead, for the same reproducibility
 reason `Dockerfile.dev` pins Go and Delve versions above — it's the step
 that publishes real artifacts, so bump it deliberately and verify against
 https://github.com/goreleaser/goreleaser/releases before changing.
+
+`.goreleaser.yaml`'s archive `files` list is explicit (`LICENSE*`,
+`README*`, `CHANGELOG*`, `THIRD_PARTY_LICENSES.md`) rather than left at
+goreleaser's defaults, because setting `files` at all replaces those
+defaults instead of extending them — omitting the re-listed defaults
+would silently drop `LICENSE`/`README` from every release archive.
+`THIRD_PARTY_LICENSES.md` (repo root, regenerated via `make licenses`
+from every package reachable from the actual `cmd/tenken-cli` build using
+`google/go-licenses`) must be committed and current before tagging —
+goreleaser bundles whatever's on disk, it doesn't regenerate it.
 
 ## What NOT to do
 

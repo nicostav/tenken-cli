@@ -95,6 +95,7 @@ make test           # go test ./...
 make lint           # golangci-lint
 make fmt            # gofmt
 make debug          # headless Delve on :2345
+make licenses       # regenerate THIRD_PARTY_LICENSES.md
 ```
 
 Run `make help` for the full list.
@@ -109,4 +110,7 @@ binaries with `goreleaser` and publishes them to a release on
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Third-party dependency licenses are listed
+in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (regenerate with
+`make licenses`); all permissive except two MPL-2.0 packages imported
+unmodified, no GPL/LGPL/AGPL anywhere in the dependency tree.
