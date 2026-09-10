@@ -52,10 +52,10 @@ than a silent pass or failure.
 
 ## Policy configuration
 
-Copy `policy.example.yaml` per engagement and edit the thresholds:
+Copy `example-policy.yml` per engagement and edit the thresholds:
 
 ```
-cp policy.example.yaml customer-a.yaml
+cp example-policy.yml customer-a.yaml
 tenken-cli --org customer-a --policy customer-a.yaml
 ```
 
@@ -80,7 +80,7 @@ is left on disk after the run, including on a Ctrl-C mid-scan. No extra
 PAT scope is needed beyond `Repository: Contents: Read`, already required
 above.
 
-See `policy.example.yaml`'s `secret_scanning` block for the full set of
+See `example-policy.yml`'s `secret_scanning` block for the full set of
 options (`mode`, `include_repos`, `shallow`, `ignore_rules`,
 `timeout_seconds`). The interactive menu (no flags) can override the
 policy file's values for a single run, including which repos to scan

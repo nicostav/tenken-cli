@@ -70,7 +70,7 @@ func EvaluateWorkflowPermissions(collected *ghinternal.WorkflowPermissions, p Po
 // security & analysis feature status against p
 // (CI-CD_Testing_Checklist_v0.53.xlsx, "Security Gates in Pipeline":
 // Automated SAST on Pull Requests, Dependency & SCA Scanning, Pipeline
-// Secrets Scanning; these are proxies -- see policy.example.yaml's
+// Secrets Scanning; these are proxies -- see example-policy.yml's
 // security_features comments for what each does and doesn't verify).
 func EvaluateSecurityFeatures(repo ghinternal.Repo, p Policy) []Finding {
 	const enabled = "enabled"

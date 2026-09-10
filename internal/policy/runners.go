@@ -13,7 +13,7 @@ import (
 // "No Self-Hosted Runners on Public Repos" from the same checklist section
 // is not evaluated here -- it needs cross-referencing each runner group's
 // repository access against repo visibility, which this collection layer
-// doesn't resolve yet (see policy.example.yaml's runners comments).
+// doesn't resolve yet (see example-policy.yml's runners comments).
 func EvaluateRunners(collected *ghinternal.RunnerList, p Policy) []Finding {
 	if collected.Unknown {
 		return []Finding{{
