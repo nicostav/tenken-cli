@@ -23,6 +23,7 @@ type Policy struct {
 	Runners          RunnersPolicy          `yaml:"runners"`
 	Secrets          SecretsPolicy          `yaml:"secrets"`
 	SecretScanning   SecretScanningPolicy   `yaml:"secret_scanning"`
+	PipelineScanning PipelineScanningPolicy `yaml:"pipeline_scanning"`
 }
 
 // OrgPolicy holds org-level policy thresholds.
@@ -147,6 +148,58 @@ const (
 // key (Go's zero value "").
 func SecretScanningEnabled(p Policy) bool {
 	return p.SecretScanning.Mode == SecretScanModeAll || p.SecretScanning.Mode == SecretScanModeMarked
+}
+
+// PipelineScanningPolicy configures cloning repos locally and analyzing
+// their CI/CD pipeline definitions (GitHub Actions workflows, etc.) for
+// supply-chain risks with poutine -- not a GitHub API check, so it's not
+// in the original checklist mapping example-policy.yml's other sections
+// reference. Opt-in and off by default, same reasoning as
+// SecretScanningPolicy: cloning every repo in an org is a lot more
+// expensive than the API-only checks elsewhere. IncludeRepos is
+// deliberately separate from SecretScanningPolicy.IncludeRepos -- an
+// engagement may want secret scanning and pipeline scanning turned on
+// for different, non-overlapping sets of repos.
+type PipelineScanningPolicy struct {
+	// Mode selects which repos are in scope: "all", "marked" (only
+	// IncludeRepos), or "none". Defaults to "none" when the key is
+	// omitted -- see PipelineScanningEnabled -- so an existing
+	// engagement's policy file doesn't silently start cloning every repo
+	// the first time this key exists in the schema.
+	Mode string `yaml:"mode"`
+
+	// IncludeRepos lists repos to scan when Mode is "marked". Ignored
+	// for any other Mode.
+	IncludeRepos []string `yaml:"include_repos"`
+
+	// IgnoreRules lists poutine rule IDs treated as known/accepted risks
+	// for this engagement and excluded from findings.
+	IgnoreRules []string `yaml:"ignore_rules"`
+
+	// TimeoutSeconds bounds how long a single repo's clone+scan may run
+	// before it's abandoned and reported as an unknown finding, so one
+	// unexpectedly large repo can't stall the whole audit. 0 (the zero
+	// value when omitted) means "use the tool's built-in default", not
+	// "no timeout".
+	TimeoutSeconds int `yaml:"timeout_seconds"`
+}
+
+// PipelineScanModeAll, PipelineScanModeMarked, and PipelineScanModeNone
+// are the valid values of PipelineScanningPolicy.Mode. Kept as their own
+// constants (rather than reusing SecretScanModeAll etc.) so each policy
+// block's valid values stay self-contained, even though the underlying
+// strings are the same "all"/"marked"/"none" shape.
+const (
+	PipelineScanModeAll    = "all"
+	PipelineScanModeMarked = "marked"
+	PipelineScanModeNone   = "none"
+)
+
+// PipelineScanningEnabled reports whether p.PipelineScanning.Mode calls
+// for any repo to be cloned and scanned. False for both "none" and an
+// omitted key (Go's zero value "").
+func PipelineScanningEnabled(p Policy) bool {
+	return p.PipelineScanning.Mode == PipelineScanModeAll || p.PipelineScanning.Mode == PipelineScanModeMarked
 }
 
 // BranchProtectionPolicy holds the required branch protection settings,

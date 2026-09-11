@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
@@ -43,6 +44,12 @@ type Finding struct {
 	// match a given Finding came from, or re-implementing this package's
 	// ignore_rules filtering in the report layer.
 	SecretScan *secrets.Finding `json:"-"`
+
+	// PipelineScan is the raw poutine match a
+	// check=="pipeline_scanning.finding" fail Finding was derived from --
+	// same purpose and same exclusion-from-JSON reasoning as SecretScan
+	// above, just for internal/pipelines instead of internal/secrets.
+	PipelineScan *pipelines.Finding `json:"-"`
 }
 
 // EvaluateOrgActionsPermissions checks a collected org Actions permissions
