@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
@@ -17,6 +18,11 @@ import (
 // match listing (mixed in among every other check) is exactly what's hard
 // to scan visually in a repo with more than one or two findings.
 const secretScanCheck = "secret_scanning.finding"
+
+// pipelineScanCheck is policy.EvaluatePipelineScan's check name -- same
+// reasoning and same grouped-detail-block treatment as secretScanCheck
+// above, just for poutine's findings instead of betterleaks'.
+const pipelineScanCheck = "pipeline_scanning.finding"
 
 // PrintSummary writes a human-readable, optionally colored summary of r to
 // w -- what was collected, and whether it passed policy. Intended for
@@ -61,9 +67,14 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 		printf("\n%s %s\n", c.bold("repo:"), repo.Name)
 
 		var secretFails []*secrets.Finding
+		var pipelineFails []*pipelines.Finding
 		for _, f := range repo.Findings {
 			if f.Check == secretScanCheck && f.Status == policy.StatusFail && f.SecretScan != nil {
 				secretFails = append(secretFails, f.SecretScan)
+				continue
+			}
+			if f.Check == pipelineScanCheck && f.Status == policy.StatusFail && f.PipelineScan != nil {
+				pipelineFails = append(pipelineFails, f.PipelineScan)
 				continue
 			}
 			check := f.Check
@@ -80,6 +91,13 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 			printf("  %s %s -- %d finding(s):\n", c.badge(policy.StatusFail), secretScanCheck, len(secretFails))
 			if err == nil {
 				err = PrintSecretFindings(w, color, secretFails)
+			}
+		}
+
+		if len(pipelineFails) > 0 {
+			printf("  %s %s -- %d finding(s):\n", c.badge(policy.StatusFail), pipelineScanCheck, len(pipelineFails))
+			if err == nil {
+				err = PrintPipelineFindings(w, color, pipelineFails)
 			}
 		}
 	}
@@ -157,6 +175,85 @@ func printSecretFindings(printf func(format string, args ...any), c colorizer, f
 		if f.FileURL != "" {
 			printf("          %s %s\n", c.dim("  file:"), c.cyan(f.FileURL))
 		}
+	}
+}
+
+// PrintPipelineFindings writes a grouped-by-file, colorized-if-color detail
+// view of findings -- one repo's non-ignored poutine matches -- to w.
+// Exported for the same reason as PrintSecretFindings: so an immediate
+// per-repo progress line (printed as each repo's scan finishes) and this
+// run's final summary render a pipeline-scan finding identically.
+func PrintPipelineFindings(w io.Writer, color bool, findings []*pipelines.Finding) error {
+	c := colorizer{enabled: color}
+	var err error
+	printf := func(format string, args ...any) {
+		if err != nil {
+			return
+		}
+		_, err = fmt.Fprintf(w, format, args...)
+	}
+	printPipelineFindings(printf, c, findings)
+	return err
+}
+
+// printPipelineFindings renders findings -- one repo's non-ignored poutine
+// matches -- grouped by file (sorted by file, then by line within a file),
+// same rationale as printSecretFindings. Poutine findings carry a severity
+// level and, when scoped to a specific workflow job/step, those too --
+// unlike a secret-scan match, there's no commit/file link to render here:
+// a poutine finding is about the pipeline's current configuration, not a
+// specific historical commit.
+func printPipelineFindings(printf func(format string, args ...any), c colorizer, findings []*pipelines.Finding) {
+	sorted := make([]*pipelines.Finding, len(findings))
+	copy(sorted, findings)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].Path != sorted[j].Path {
+			return sorted[i].Path < sorted[j].Path
+		}
+		return sorted[i].Line < sorted[j].Line
+	})
+
+	currentPath := ""
+	for _, f := range sorted {
+		if f.Path != currentPath {
+			currentPath = f.Path
+			printf("      %s\n", c.underline(currentPath))
+		}
+
+		title := f.Title
+		if title == "" {
+			title = f.RuleID
+		}
+		printf("        - %s %s %s\n", c.yellow("["+f.RuleID+"]"), severityBadge(c, f.Severity), title)
+		if f.Description != "" {
+			printf("          %s\n", f.Description)
+		}
+
+		if f.Job != "" || f.Step != "" {
+			loc := f.Job
+			if f.Step != "" {
+				loc += " / " + f.Step
+			}
+			printf("          %s %s\n", c.dim("in:"), loc)
+		}
+		if f.Detail != "" {
+			printf("          %s %s\n", c.dim("detail:"), f.Detail)
+		}
+	}
+}
+
+// severityBadge renders a poutine rule's configured level (e.g. "error",
+// "warning", "note") the same bracketed-label shape as colorizer.badge
+// uses for policy.Status, so both read consistently in the same summary.
+func severityBadge(c colorizer, severity string) string {
+	label := "[" + strings.ToUpper(severity) + "]"
+	switch strings.ToLower(severity) {
+	case "error":
+		return c.red(label)
+	case "warning":
+		return c.yellow(label)
+	default:
+		return c.dim(label)
 	}
 }
 

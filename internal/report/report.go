@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
@@ -33,6 +34,10 @@ type RunMetadata struct {
 	// pointing at PolicyFile, keeps the report accurate even when they
 	// diverge.
 	SecretScanning policy.SecretScanningPolicy `json:"secret_scanning"`
+
+	// PipelineScanning is the pipeline-scanning config actually used for
+	// this run -- same reasoning as SecretScanning above.
+	PipelineScanning policy.PipelineScanningPolicy `json:"pipeline_scanning"`
 }
 
 // OrgReport holds org-level collected data and findings.
@@ -57,7 +62,12 @@ type RepoReport struct {
 	// policy.ShouldScanRepo), not just empty -- distinguishing "not
 	// scanned" from "scanned, nothing found".
 	SecretScan *secrets.ScanResult `json:"secret_scan,omitempty"`
-	Findings   []policy.Finding    `json:"findings"`
+
+	// PipelineScan is nil for a repo out of scope for pipeline scanning
+	// (see policy.ShouldScanRepoForPipelines) -- same "not scanned" vs.
+	// "scanned, nothing found" distinction as SecretScan above.
+	PipelineScan *pipelines.ScanResult `json:"pipeline_scan,omitempty"`
+	Findings     []policy.Finding      `json:"findings"`
 }
 
 // Write encodes r as indented JSON to w.
