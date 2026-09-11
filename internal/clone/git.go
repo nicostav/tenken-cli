@@ -1,4 +1,4 @@
-package secrets
+package clone
 
 import (
 	"context"
@@ -8,12 +8,13 @@ import (
 )
 
 // CheckGitAvailable reports whether a git executable is on PATH. Called
-// once at startup, before any API calls, whenever
-// policy.SecretScanningEnabled is true -- failing fast here beats
-// discovering a missing git halfway through an org audit.
+// once at startup, before any API calls, whenever a clone-based
+// collection source (secret scanning, pipeline scanning) is enabled --
+// failing fast here beats discovering a missing git halfway through an
+// org audit.
 func CheckGitAvailable() error {
 	if _, err := exec.LookPath("git"); err != nil {
-		return fmt.Errorf("git not found on PATH (required for secret_scanning): %w", err)
+		return fmt.Errorf("git not found on PATH: %w", err)
 	}
 	return nil
 }
@@ -33,8 +34,11 @@ esac
 // CloneRepo clones cloneURL into dir using token for HTTPS auth via ws's
 // askpass helper. shallow clones only the tip commit; a full clone
 // (shallow=false) fetches complete history across every branch, which is
-// what lets a later scan find secrets that were committed and later
-// deleted -- the main reason to run this check at all.
+// what lets a secret-history scan find secrets that were committed and
+// later deleted. The argument list here is fixed -- only cloneURL and dir
+// are ever interpolated, both positionally after "--", never as a flag --
+// no caller-supplied value (policy YAML or otherwise) is ever treated as
+// an extra git flag.
 func CloneRepo(ctx context.Context, ws *Workspace, cloneURL, token, dir string, shallow bool) error {
 	args := []string{"clone", "--quiet"}
 	if shallow {

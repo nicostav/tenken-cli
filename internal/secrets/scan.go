@@ -10,6 +10,8 @@ import (
 	"github.com/betterleaks/betterleaks/detect"
 	"github.com/betterleaks/betterleaks/sources"
 	"github.com/betterleaks/betterleaks/sources/scm"
+
+	"git.disroot.org/nicostav/tenken-cli/internal/clone"
 )
 
 // secretMaskPercent is how much of a matched secret's value gets masked
@@ -39,11 +41,11 @@ const secretMaskPercent = 80
 // crash-isolated from the rest of the audit run as every other check in
 // this tool -- worth revisiting if betterleaks ever exposes a
 // non-fatal path for this.
-func ScanRepo(ctx context.Context, ws *Workspace, repoName, cloneURL, token string, shallow bool) (*ScanResult, error) {
+func ScanRepo(ctx context.Context, ws *clone.Workspace, repoName, cloneURL, token string, shallow bool) (*ScanResult, error) {
 	dir := ws.CloneDir(repoName)
 	defer func() { _ = ws.RemoveClone(repoName) }()
 
-	if err := CloneRepo(ctx, ws, cloneURL, token, dir, shallow); err != nil {
+	if err := clone.CloneRepo(ctx, ws, cloneURL, token, dir, shallow); err != nil {
 		return &ScanResult{Unknown: true, UnknownReason: fmt.Sprintf("clone failed: %s", err)}, nil
 	}
 

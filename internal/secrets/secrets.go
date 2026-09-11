@@ -11,6 +11,12 @@
 // collection-layer source feeding the same policy/report layers: see
 // CLAUDE.md's "Architecture" section for the three-layer split this
 // extends.
+//
+// The scratch-directory clone mechanics (Workspace, CloneRepo,
+// CheckGitAvailable) live in internal/clone rather than here, since
+// internal/pipelines (poutine) needs the exact same "clone a repo,
+// remove it when every reader is done" behavior and the two packages
+// share one clone per repo -- see internal/clone's package doc comment.
 package secrets
 
 // Finding is one secret-scanning match from a repo's commit history.

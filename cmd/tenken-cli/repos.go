@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"git.disroot.org/nicostav/tenken-cli/internal/clone"
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
@@ -51,7 +52,7 @@ func listActiveRepos(ctx context.Context, client *ghclient.Client, org string) (
 // a while on a large org -- a progress line per repo on stderr is the only
 // signal the run hasn't hung, since nothing else prints until the whole
 // audit finishes.
-func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *secrets.Workspace, pol policy.Policy, active []ghclient.Repo, color bool) ([]report.RepoReport, error) {
+func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *clone.Workspace, pol policy.Policy, active []ghclient.Repo, color bool) ([]report.RepoReport, error) {
 	reports := make([]report.RepoReport, 0, len(active))
 	for i, repo := range active {
 		fmt.Fprintf(os.Stderr, "[%d/%d] checking %s...\n", i+1, len(active), repo.Name)
@@ -70,7 +71,7 @@ func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token
 // rather than aborting -- see CLAUDE.md's "Auth" section -- so a scope gap
 // on one check (e.g. missing Contents:Read for branch listing) doesn't
 // prevent the rest of this repo's checks from running.
-func collectRepoReport(ctx context.Context, client *ghclient.Client, org string, repo ghclient.Repo, token string, ws *secrets.Workspace, pol policy.Policy, color bool) (report.RepoReport, error) {
+func collectRepoReport(ctx context.Context, client *ghclient.Client, org string, repo ghclient.Repo, token string, ws *clone.Workspace, pol policy.Policy, color bool) (report.RepoReport, error) {
 	rr := report.RepoReport{Name: repo.Name, Settings: repo}
 
 	branchList, err := client.ListBranches(ctx, org, repo.Name)

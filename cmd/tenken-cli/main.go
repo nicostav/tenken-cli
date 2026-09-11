@@ -16,10 +16,10 @@ import (
 
 	"golang.org/x/term"
 
+	"git.disroot.org/nicostav/tenken-cli/internal/clone"
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
 func main() {
@@ -75,13 +75,13 @@ func run() error {
 	// token, so a missing git fails fast rather than partway through the
 	// audit. See internal/secrets' package doc for why betterleaks rather
 	// than gitleaks.
-	var ws *secrets.Workspace
+	var ws *clone.Workspace
 	if policy.SecretScanningEnabled(pol) {
-		if err := secrets.CheckGitAvailable(); err != nil {
+		if err := clone.CheckGitAvailable(); err != nil {
 			return fmt.Errorf("secret_scanning is enabled in policy but %w", err)
 		}
-		secrets.SweepStale()
-		ws, err = secrets.NewWorkspace()
+		clone.SweepStale()
+		ws, err = clone.NewWorkspace()
 		if err != nil {
 			return fmt.Errorf("create scan workspace: %w", err)
 		}
