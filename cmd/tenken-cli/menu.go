@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -13,10 +12,10 @@ import (
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 )
 
-// maxRepoPickerHeight caps the secret-scanning repo picker's visible option
-// list so a large org doesn't blow past a normal terminal height -- huh
-// scrolls within whatever height it's given, and Filterable lets the
-// operator narrow the list by typing instead of scrolling.
+// maxRepoPickerHeight caps the secret/pipeline-scanning repo pickers'
+// visible option list so a large org doesn't blow past a normal terminal
+// height -- huh scrolls within whatever height it's given, and Filterable
+// lets the operator narrow the list by typing instead of scrolling.
 const maxRepoPickerHeight = 12
 
 // commonNoisyRule is offered as its own toggle in the secret-scanning menu,
@@ -33,17 +32,64 @@ const commonNoisyRule = "generic-password"
 // policy file select menu.
 const policyManualOption = "__manual__"
 
-// runMenu drives the arrow-key interactive menu used when tenken-cli is
-// run with no CLI args, prompting for the same --org/--policy values the
-// flag-based path requires, plus a secret-scanning step: the policy file
-// is loaded here (not just its path resolved) so its secret_scanning
-// values can be shown as defaults that this run can still override --
-// unlike the flag-driven path in main.go, which always uses the policy
-// file's values as-is with no interactive override. Any override applies
-// only to this run, never written back to the file. Token entry is
-// unaffected -- it still goes through readToken (GITHUB_TOKEN fallback,
-// masked stdin prompt) after this returns.
-func runMenu() (org, policyPath string, pol policy.Policy, err error) {
+// Three huh.Select quirks (v1.0.0, field_select.go) that every Select in
+// this menu is built to avoid together, so its whole option list stays
+// visible and only the cursor moves:
+//
+//  1. Options() always calls selectOption(), which ends with
+//     `viewport.YOffset = s.selected` -- unconditionally, with no check
+//     for whether the full list would already fit. So the very moment
+//     Options() runs, if the field's current value matches anything but
+//     the first-listed option, everything before it is cut from the
+//     viewport from that point on. The only way to avoid this is to make
+//     sure the current value's option IS first in the list -- see
+//     currentFirst, called on every options slice below.
+//  2. selectOption() decides "current value" by reading the accessor at
+//     that moment, so .Value(&x) must always be chained BEFORE
+//     .Options(...), never after -- otherwise it seeds from the zero
+//     value of T instead of the real default. For a string field that's
+//     usually harmless (`""` rarely matches a real option), but for a
+//     bool toggle `false` always equals one of the two options, silently
+//     mis-seeding the cursor to whichever option happens to be false.
+//  3. Deliberately no .Height() call on any of this menu's mode/toggle
+//     Select fields (the repo-picker MultiSelects are the one exception --
+//     see maxRepoPickerHeight). Beyond point 1's one-time seeding,
+//     updateViewportHeight() re-pins `viewport.YOffset = s.selected` on
+//     *every* keystroke, but only when a Height has been explicitly set;
+//     left at its default (auto-sized to fit every option), the viewport
+//     always grows to show the full list, and navigating away from the
+//     current value no longer re-triggers the same cut.
+func currentFirst[T comparable](current T, opts []huh.Option[T]) []huh.Option[T] {
+	ordered := make([]huh.Option[T], 0, len(opts))
+	for _, opt := range opts {
+		if opt.Value == current {
+			ordered = append(ordered, opt)
+		}
+	}
+	for _, opt := range opts {
+		if opt.Value != current {
+			ordered = append(ordered, opt)
+		}
+	}
+	return ordered
+}
+
+// runOrgAndPolicyMenu drives the first part of the arrow-key interactive
+// menu used when tenken-cli is run with no CLI args: the --org value and
+// the --policy file the flag-based path requires. The policy file is
+// loaded here (not just its path resolved) so its secret_scanning and
+// pipeline_scanning values can be shown as defaults that this run can
+// still override -- unlike the flag-driven path in main.go, which always
+// uses the policy file's values as-is with no interactive override. Any
+// override applies only to this run, never written back to the file.
+//
+// This deliberately stops short of asking about secret/pipeline scanning:
+// that's runSecretScanningMenu and runPipelineScanningMenu, called later
+// by main.go's run once a token and the org's live repo list are
+// available, so a "scan only specific repos" answer can be followed
+// immediately by "which ones" instead of a disconnected prompt after the
+// menu is done and a token's already been entered.
+func runOrgAndPolicyMenu() (org, policyPath string, pol policy.Policy, err error) {
 	policyFiles, err := yamlFilesIn(".")
 	if err != nil {
 		return "", "", policy.Policy{}, fmt.Errorf("discover policy files: %w", err)
@@ -51,12 +97,14 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 
 	var policyChoice, manualPath string
 
-	fields := []huh.Field{
-		huh.NewInput().
-			Title("GitHub organization").
-			Placeholder("my-org").
-			Validate(huh.ValidateNotEmpty()).
-			Value(&org),
+	groups := []*huh.Group{
+		huh.NewGroup(
+			huh.NewInput().
+				Title("GitHub organization").
+				Placeholder("my-org").
+				Validate(huh.ValidateNotEmpty()).
+				Value(&org),
+		),
 	}
 
 	if len(policyFiles) > 0 {
@@ -66,12 +114,12 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 		}
 		options = append(options, huh.NewOption("Enter path manually...", policyManualOption))
 
-		fields = append(fields,
+		groups = append(groups, huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("Policy file").
-				Options(options...).
-				Value(&policyChoice),
-		)
+				Value(&policyChoice).
+				Options(options...),
+		))
 	} else {
 		policyChoice = policyManualOption
 	}
@@ -107,7 +155,9 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 		})
 	}
 
-	form := huh.NewForm(huh.NewGroup(fields...), manualGroup).WithTheme(tenkenTheme())
+	groups = append(groups, manualGroup)
+
+	form := huh.NewForm(groups...).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
 		return "", "", policy.Policy{}, fmt.Errorf("run menu: %w", err)
 	}
@@ -123,27 +173,29 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 		return "", "", policy.Policy{}, fmt.Errorf("load policy: %w", err)
 	}
 
-	if err := runSecretScanningMenu(&pol); err != nil {
-		return "", "", policy.Policy{}, err
-	}
-
-	if err := runPipelineScanningMenu(&pol); err != nil {
-		return "", "", policy.Policy{}, err
-	}
-
 	return org, policyPath, pol, nil
 }
 
-// runSecretScanningMenu prompts for secret_scanning.mode, the full/shallow
-// clone depth, and which betterleaks rule IDs to ignore, pre-filled from
-// pol's values loaded from the policy file, and writes whatever the
-// operator confirms back into pol -- see runMenu's doc comment on why this
-// override is interactive-only and never persisted. It does NOT ask which
-// repos to scan when mode is "marked" -- that requires the live repo list,
-// which isn't available until after a token is obtained, so it's handled
-// afterwards by runSecretScanningRepoPickerMenu (see main.go's run for the
-// ordering).
-func runSecretScanningMenu(pol *policy.Policy) error {
+// runSecretScanningMenu prompts for secret_scanning.mode, which repos to
+// scan when mode ends up "marked", the full/shallow clone depth, and which
+// betterleaks rule IDs to ignore, pre-filled from pol's values loaded from
+// the policy file, and writes whatever the operator confirms back into
+// pol -- see runOrgAndPolicyMenu's doc comment on why this override is
+// interactive-only and never persisted.
+//
+// repoNames is the org's actual, currently-existing non-archived repos
+// (from listActiveRepos, obtained by main.go's run before calling this),
+// so the operator picks from real names via a filterable multi-select
+// instead of typing them from memory; the repo question is asked as the
+// very next screen after mode, not a disconnected prompt at the end.
+// Any names already in pol.SecretScanning.IncludeRepos (loaded from the
+// policy file) that still exist in repoNames come pre-checked, so
+// re-running an engagement's policy file doesn't lose a previous
+// selection; stale names that no longer exist are silently dropped from
+// the default rather than offered. If the org has no repos to pick from,
+// this falls back to a comma-separated names input instead of an empty,
+// unusable picker.
+func runSecretScanningMenu(pol *policy.Policy, repoNames []string) error {
 	mode := pol.SecretScanning.Mode
 	switch mode {
 	case policy.SecretScanModeAll, policy.SecretScanModeMarked, policy.SecretScanModeNone:
@@ -159,49 +211,107 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 	modeGroup := huh.NewGroup(
 		huh.NewSelect[string]().
 			Title("Secret scanning").
-			Description("Clones repos locally and scans commit history for leaked credentials.").
-			Options(
+			Description("Clones repos and scans commit history for leaked credentials.").
+			Value(&mode).
+			Options(currentFirst(mode, []huh.Option[string]{
 				huh.NewOption("Don't scan for secrets", policy.SecretScanModeNone),
 				huh.NewOption("Scan every repo", policy.SecretScanModeAll),
 				huh.NewOption("Scan only specific repos", policy.SecretScanModeMarked),
-			).
-			Value(&mode),
+			})...),
 	)
 
-	depthGroup := huh.NewGroup(
-		huh.NewConfirm().
-			Title("Scan full commit history?").
-			Description("Full finds secrets that were committed and later deleted -- the main reason to run this check. Shallow only looks at the current state, which is faster but blind to anything already removed.").
-			Affirmative("Full (recommended)").
-			Negative("Shallow").
-			Value(&fullHistory),
-	).WithHideFunc(func() bool {
-		return mode == policy.SecretScanModeNone
-	})
+	hideUnlessScanning := func() bool { return mode == policy.SecretScanModeNone }
+	hideUnlessMarked := func() bool { return mode != policy.SecretScanModeMarked }
 
-	ignoreRulesGroup := huh.NewGroup(
-		huh.NewConfirm().
+	hasRepoNames := len(repoNames) > 0
+	selectedRepos := make([]string, 0, len(pol.SecretScanning.IncludeRepos))
+	var manualRepos string
+
+	var repoGroup *huh.Group
+	if hasRepoNames {
+		existing := make(map[string]bool, len(repoNames))
+		for _, name := range repoNames {
+			existing[name] = true
+		}
+		for _, name := range pol.SecretScanning.IncludeRepos {
+			if existing[name] {
+				selectedRepos = append(selectedRepos, name)
+			}
+		}
+
+		options := make([]huh.Option[string], 0, len(repoNames))
+		for _, name := range repoNames {
+			options = append(options, huh.NewOption(name, name))
+		}
+
+		height := len(options) + 2
+		if height > maxRepoPickerHeight {
+			height = maxRepoPickerHeight
+		}
+
+		repoGroup = huh.NewGroup(
+			huh.NewMultiSelect[string]().
+				Title("Repos to scan for secrets").
+				Description("Space to toggle, type to filter, enter to confirm.").
+				Filterable(true).
+				Height(height).
+				Options(options...).
+				Value(&selectedRepos),
+		).WithHideFunc(hideUnlessMarked)
+	} else {
+		manualRepos = strings.Join(pol.SecretScanning.IncludeRepos, ", ")
+		repoGroup = huh.NewGroup(
+			huh.NewInput().
+				Title("Repos to scan for secrets").
+				Description("Comma-separated repo names.").
+				Placeholder("payments-api, infra-terraform").
+				Validate(huh.ValidateNotEmpty()).
+				Value(&manualRepos),
+		).WithHideFunc(hideUnlessMarked)
+	}
+
+	depthGroup := huh.NewGroup(
+		huh.NewSelect[bool]().
+			Title("Scan full commit history?").
+			Description("Also finds secrets already deleted from the current state.").
+			Value(&fullHistory).
+			Options(currentFirst(fullHistory, []huh.Option[bool]{
+				huh.NewOption("Full (recommended)", true),
+				huh.NewOption("Shallow", false),
+			})...),
+	).WithHideFunc(hideUnlessScanning)
+
+	excludeGroup := huh.NewGroup(
+		huh.NewSelect[bool]().
 			Title(`Exclude the "generic-password" rule?`).
-			Description(`betterleaks' generic hardcoded-password rule matches any "password = ..."-shaped assignment or login(...) call, which makes it the noisiest rule in the default set. Excluding it drops password-literal matches from findings entirely for this run -- every other rule (API keys, tokens, private keys, etc.) is unaffected.`).
-			Affirmative("Exclude it").
-			Negative("Keep it").
-			Value(&excludeCommonNoisyRule),
+			Description("Matches any password=... assignment -- the noisiest default rule.").
+			Value(&excludeCommonNoisyRule).
+			Options(currentFirst(excludeCommonNoisyRule, []huh.Option[bool]{
+				huh.NewOption("Exclude it", true),
+				huh.NewOption("Keep it", false),
+			})...),
+	).WithHideFunc(hideUnlessScanning)
+
+	otherRulesGroup := huh.NewGroup(
 		huh.NewInput().
 			Title("Other rule IDs to ignore").
-			Description("Comma-separated betterleaks rule IDs, e.g. ones you've confirmed as false positives from a prior run's findings.").
+			Description("Comma-separated, e.g. ones confirmed as false positives.").
 			Placeholder("generic-api-key").
 			Value(&otherIgnoreRules),
-	).WithHideFunc(func() bool {
-		return mode == policy.SecretScanModeNone
-	})
+	).WithHideFunc(hideUnlessScanning)
 
-	form := huh.NewForm(modeGroup, depthGroup, ignoreRulesGroup).WithTheme(tenkenTheme())
+	form := huh.NewForm(modeGroup, repoGroup, depthGroup, excludeGroup, otherRulesGroup).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
 		return fmt.Errorf("run secret scanning menu: %w", err)
 	}
 
 	pol.SecretScanning.Mode = mode
 	pol.SecretScanning.Shallow = !fullHistory
+	if hasRepoNames {
+		pol.SecretScanning.IncludeRepos = selectedRepos
+	} else {
+		pol.SecretScanning.IncludeRepos = splitCommaList(manualRepos)
+	}
 
 	ignoreRules := splitCommaList(otherIgnoreRules)
 	if excludeCommonNoisyRule {
@@ -212,97 +322,13 @@ func runSecretScanningMenu(pol *policy.Policy) error {
 	return nil
 }
 
-// runSecretScanningRepoPickerMenu asks which repos to scan for secrets by
-// presenting repoNames (the org's actual, currently-existing non-archived
-// repos, from listActiveRepos) as a filterable multi-select, instead of
-// requiring the operator to type exact repo names from memory. It's a
-// no-op unless pol.SecretScanning.Mode is "marked". Any names already in
-// pol.SecretScanning.IncludeRepos (loaded from the policy file) that still
-// exist in repoNames come pre-checked, so re-running an engagement's
-// policy file doesn't lose a previous selection; stale names that no
-// longer exist are silently dropped from the default rather than offered.
-//
-// If the org has no repos to pick from, this falls back to the old
-// type-the-names input (runSecretScanningManualRepoMenu) rather than
-// showing an empty, unusable picker.
-func runSecretScanningRepoPickerMenu(pol *policy.Policy, repoNames []string) error {
-	if pol.SecretScanning.Mode != policy.SecretScanModeMarked {
-		return nil
-	}
-
-	if len(repoNames) == 0 {
-		fmt.Fprintln(os.Stderr, "warning: no repositories found to pick from; falling back to manual entry")
-		return runSecretScanningManualRepoMenu(pol)
-	}
-
-	existing := make(map[string]bool, len(repoNames))
-	for _, name := range repoNames {
-		existing[name] = true
-	}
-	selected := make([]string, 0, len(pol.SecretScanning.IncludeRepos))
-	for _, name := range pol.SecretScanning.IncludeRepos {
-		if existing[name] {
-			selected = append(selected, name)
-		}
-	}
-
-	options := make([]huh.Option[string], 0, len(repoNames))
-	for _, name := range repoNames {
-		options = append(options, huh.NewOption(name, name))
-	}
-
-	height := len(options) + 2
-	if height > maxRepoPickerHeight {
-		height = maxRepoPickerHeight
-	}
-
-	form := huh.NewForm(huh.NewGroup(
-		huh.NewMultiSelect[string]().
-			Title("Repos to scan for secrets").
-			Description("Space to toggle, type to filter, enter to confirm.").
-			Filterable(true).
-			Height(height).
-			Options(options...).
-			Value(&selected),
-	)).WithTheme(tenkenTheme())
-	if err := form.Run(); err != nil {
-		return fmt.Errorf("run secret scanning repo picker: %w", err)
-	}
-
-	pol.SecretScanning.IncludeRepos = selected
-	return nil
-}
-
-// runSecretScanningManualRepoMenu is the fallback comma-separated-names
-// input used when there's no live repo list to build a picker from -- see
-// runSecretScanningRepoPickerMenu.
-func runSecretScanningManualRepoMenu(pol *policy.Policy) error {
-	includeRepos := strings.Join(pol.SecretScanning.IncludeRepos, ", ")
-
-	form := huh.NewForm(huh.NewGroup(
-		huh.NewInput().
-			Title("Repos to scan").
-			Description("Comma-separated repo names.").
-			Placeholder("payments-api, infra-terraform").
-			Validate(huh.ValidateNotEmpty()).
-			Value(&includeRepos),
-	)).WithTheme(tenkenTheme())
-	if err := form.Run(); err != nil {
-		return fmt.Errorf("run secret scanning repo menu: %w", err)
-	}
-
-	pol.SecretScanning.IncludeRepos = splitCommaList(includeRepos)
-	return nil
-}
-
-// runPipelineScanningMenu prompts for pipeline_scanning.mode and which
-// poutine rule IDs to ignore, pre-filled from pol's values loaded from the
-// policy file -- same override-is-interactive-only-and-never-persisted
-// rule as runSecretScanningMenu. It does NOT ask which repos to scan when
-// mode is "marked" -- see runPipelineScanningRepoPickerMenu, called
-// afterwards once the live repo list is available (see main.go's run for
-// the ordering).
-func runPipelineScanningMenu(pol *policy.Policy) error {
+// runPipelineScanningMenu is runSecretScanningMenu's counterpart for
+// pipeline scanning -- same mode-then-repos-then-details shape, same
+// live-picker-with-manual-fallback behavior, just targeting
+// pol.PipelineScanning (deliberately separate from pol.SecretScanning --
+// an engagement may want the two scans turned on for different,
+// non-overlapping repo sets).
+func runPipelineScanningMenu(pol *policy.Policy, repoNames []string) error {
 	mode := pol.PipelineScanning.Mode
 	switch mode {
 	case policy.PipelineScanModeAll, policy.PipelineScanModeMarked, policy.PipelineScanModeNone:
@@ -316,108 +342,87 @@ func runPipelineScanningMenu(pol *policy.Policy) error {
 	modeGroup := huh.NewGroup(
 		huh.NewSelect[string]().
 			Title("Pipeline scanning").
-			Description("Clones repos locally and analyzes CI/CD pipeline definitions for supply-chain risks (poutine).").
-			Options(
+			Description("Clones repos and analyzes CI/CD pipelines for supply-chain risks.").
+			Value(&mode).
+			Options(currentFirst(mode, []huh.Option[string]{
 				huh.NewOption("Don't scan pipelines", policy.PipelineScanModeNone),
 				huh.NewOption("Scan every repo", policy.PipelineScanModeAll),
 				huh.NewOption("Scan only specific repos", policy.PipelineScanModeMarked),
-			).
-			Value(&mode),
+			})...),
 	)
+
+	hideUnlessMarked := func() bool { return mode != policy.PipelineScanModeMarked }
+
+	hasRepoNames := len(repoNames) > 0
+	selectedRepos := make([]string, 0, len(pol.PipelineScanning.IncludeRepos))
+	var manualRepos string
+
+	var repoGroup *huh.Group
+	if hasRepoNames {
+		existing := make(map[string]bool, len(repoNames))
+		for _, name := range repoNames {
+			existing[name] = true
+		}
+		for _, name := range pol.PipelineScanning.IncludeRepos {
+			if existing[name] {
+				selectedRepos = append(selectedRepos, name)
+			}
+		}
+
+		options := make([]huh.Option[string], 0, len(repoNames))
+		for _, name := range repoNames {
+			options = append(options, huh.NewOption(name, name))
+		}
+
+		height := len(options) + 2
+		if height > maxRepoPickerHeight {
+			height = maxRepoPickerHeight
+		}
+
+		repoGroup = huh.NewGroup(
+			huh.NewMultiSelect[string]().
+				Title("Repos to scan for pipeline risk").
+				Description("Space to toggle, type to filter, enter to confirm.").
+				Filterable(true).
+				Height(height).
+				Options(options...).
+				Value(&selectedRepos),
+		).WithHideFunc(hideUnlessMarked)
+	} else {
+		manualRepos = strings.Join(pol.PipelineScanning.IncludeRepos, ", ")
+		repoGroup = huh.NewGroup(
+			huh.NewInput().
+				Title("Repos to scan for pipeline risk").
+				Description("Comma-separated repo names.").
+				Placeholder("payments-api, infra-terraform").
+				Validate(huh.ValidateNotEmpty()).
+				Value(&manualRepos),
+		).WithHideFunc(hideUnlessMarked)
+	}
 
 	ignoreRulesGroup := huh.NewGroup(
 		huh.NewInput().
 			Title("Rule IDs to ignore").
-			Description("Comma-separated poutine rule IDs, e.g. ones you've confirmed as accepted risk from a prior run's findings.").
+			Description("Comma-separated, e.g. ones accepted as risk.").
 			Placeholder("unpinned-action").
 			Value(&ignoreRules),
 	).WithHideFunc(func() bool {
 		return mode == policy.PipelineScanModeNone
 	})
 
-	form := huh.NewForm(modeGroup, ignoreRulesGroup).WithTheme(tenkenTheme())
+	form := huh.NewForm(modeGroup, repoGroup, ignoreRulesGroup).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
 		return fmt.Errorf("run pipeline scanning menu: %w", err)
 	}
 
 	pol.PipelineScanning.Mode = mode
+	if hasRepoNames {
+		pol.PipelineScanning.IncludeRepos = selectedRepos
+	} else {
+		pol.PipelineScanning.IncludeRepos = splitCommaList(manualRepos)
+	}
 	pol.PipelineScanning.IgnoreRules = splitCommaList(ignoreRules)
 
-	return nil
-}
-
-// runPipelineScanningRepoPickerMenu is runSecretScanningRepoPickerMenu's
-// counterpart for pipeline scanning -- same filterable-multi-select
-// behavior, same fallback to manual entry when there's no live repo list,
-// just targeting pol.PipelineScanning.IncludeRepos (deliberately separate
-// from pol.SecretScanning.IncludeRepos -- an engagement may want the two
-// scans turned on for different, non-overlapping repo sets).
-func runPipelineScanningRepoPickerMenu(pol *policy.Policy, repoNames []string) error {
-	if pol.PipelineScanning.Mode != policy.PipelineScanModeMarked {
-		return nil
-	}
-
-	if len(repoNames) == 0 {
-		fmt.Fprintln(os.Stderr, "warning: no repositories found to pick from; falling back to manual entry")
-		return runPipelineScanningManualRepoMenu(pol)
-	}
-
-	existing := make(map[string]bool, len(repoNames))
-	for _, name := range repoNames {
-		existing[name] = true
-	}
-	selected := make([]string, 0, len(pol.PipelineScanning.IncludeRepos))
-	for _, name := range pol.PipelineScanning.IncludeRepos {
-		if existing[name] {
-			selected = append(selected, name)
-		}
-	}
-
-	options := make([]huh.Option[string], 0, len(repoNames))
-	for _, name := range repoNames {
-		options = append(options, huh.NewOption(name, name))
-	}
-
-	height := len(options) + 2
-	if height > maxRepoPickerHeight {
-		height = maxRepoPickerHeight
-	}
-
-	form := huh.NewForm(huh.NewGroup(
-		huh.NewMultiSelect[string]().
-			Title("Repos to scan for pipeline risk").
-			Description("Space to toggle, type to filter, enter to confirm.").
-			Filterable(true).
-			Height(height).
-			Options(options...).
-			Value(&selected),
-	)).WithTheme(tenkenTheme())
-	if err := form.Run(); err != nil {
-		return fmt.Errorf("run pipeline scanning repo picker: %w", err)
-	}
-
-	pol.PipelineScanning.IncludeRepos = selected
-	return nil
-}
-
-// runPipelineScanningManualRepoMenu is runSecretScanningManualRepoMenu's
-// counterpart for pipeline scanning -- see runPipelineScanningRepoPickerMenu.
-func runPipelineScanningManualRepoMenu(pol *policy.Policy) error {
-	includeRepos := strings.Join(pol.PipelineScanning.IncludeRepos, ", ")
-
-	form := huh.NewForm(huh.NewGroup(
-		huh.NewInput().
-			Title("Repos to scan").
-			Description("Comma-separated repo names.").
-			Placeholder("payments-api, infra-terraform").
-			Validate(huh.ValidateNotEmpty()).
-			Value(&includeRepos),
-	)).WithTheme(tenkenTheme())
-	if err := form.Run(); err != nil {
-		return fmt.Errorf("run pipeline scanning repo menu: %w", err)
-	}
-
-	pol.PipelineScanning.IncludeRepos = splitCommaList(includeRepos)
 	return nil
 }
 

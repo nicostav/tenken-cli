@@ -18,11 +18,16 @@ import (
 // beyond yes/no.
 func promptSaveReport(rpt report.Report, startedAt time.Time) error {
 	save := true
-	if err := huh.NewConfirm().
+	// Value must be chained before Options -- see menu.go's package-level
+	// comment on huh.Select's cursor/viewport seeding for why order matters
+	// here specifically for a bool field.
+	if err := huh.NewSelect[bool]().
 		Title("Save the JSON report to a file?").
-		Affirmative("Yes").
-		Negative("No").
 		Value(&save).
+		Options(
+			huh.NewOption("Yes", true),
+			huh.NewOption("No", false),
+		).
 		WithTheme(tenkenTheme()).
 		Run(); err != nil {
 		return fmt.Errorf("prompt to save report: %w", err)

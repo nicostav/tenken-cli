@@ -60,14 +60,28 @@ func run() error {
 	var err error
 	if interactive {
 		// No args at all: drop into the interactive menu instead of
-		// requiring flags. The menu loads the policy file itself (it
-		// needs it to show secret-scanning defaults) and returns the
-		// possibly-interactively-overridden result -- see runMenu's doc
-		// comment. The flag-driven path below never overrides anything
-		// interactively, so it loads the file as-is.
-		org, policyPath, pol, err = runMenu()
+		// requiring flags. This first covers just --org/--policy;
+		// secret_scanning/pipeline_scanning are asked about further down,
+		// once a token and the org's live repo list are available -- see
+		// runOrgAndPolicyMenu's doc comment for why.
+		org, policyPath, pol, err = runOrgAndPolicyMenu()
 		if err != nil {
 			return err
+		}
+
+		// Fail fast on a missing git here, before prompting for a token,
+		// using the policy file's on-disk secret/pipeline scanning
+		// settings -- same rationale as the flag-driven path below. The
+		// menu questions further down can still turn scanning on even if
+		// the file has it off; in that rarer case a missing git only
+		// surfaces once the workspace is actually created after those
+		// questions, not here, which is an accepted trade for not
+		// blocking a token prompt on what the file happened to say before
+		// the operator has answered anything.
+		if policy.SecretScanningEnabled(pol) || policy.PipelineScanningEnabled(pol) {
+			if err := clone.CheckGitAvailable(); err != nil {
+				return fmt.Errorf("secret_scanning or pipeline_scanning is enabled in policy but %w", err)
+			}
 		}
 	} else {
 		if *orgFlag == "" || *policyFlag == "" {
@@ -80,31 +94,21 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("load policy: %w", err)
 		}
-	}
 
-	// Secret scanning and pipeline scanning both clone repos locally
-	// (sharing one clone per repo -- see internal/clone's package doc
-	// comment), so either one being enabled needs git on PATH and a
-	// scratch directory -- check and prepare both before prompting for a
-	// token, so a missing git fails fast rather than partway through the
-	// audit. See internal/secrets' and internal/pipelines' package docs
-	// for why betterleaks and poutine, respectively.
-	cloneBasedScanningEnabled := policy.SecretScanningEnabled(pol) || policy.PipelineScanningEnabled(pol)
-	var ws *clone.Workspace
-	if cloneBasedScanningEnabled {
-		if err := clone.CheckGitAvailable(); err != nil {
-			return fmt.Errorf("secret_scanning or pipeline_scanning is enabled in policy but %w", err)
-		}
-		clone.SweepStale()
-		ws, err = clone.NewWorkspace()
-		if err != nil {
-			return fmt.Errorf("create scan workspace: %w", err)
-		}
-		defer func() {
-			if err := ws.Close(); err != nil {
-				fmt.Fprintln(os.Stderr, "warning: could not remove scan workspace:", err)
+		// Secret scanning and pipeline scanning both clone repos locally
+		// (sharing one clone per repo -- see internal/clone's package doc
+		// comment), so either one being enabled needs git on PATH -- check
+		// before prompting for a token, so a missing git fails fast rather
+		// than partway through the audit. See internal/secrets' and
+		// internal/pipelines' package docs for why betterleaks and
+		// poutine, respectively. The interactive path above does its own
+		// version of this check, since pol isn't final yet at this point
+		// when running interactively.
+		if policy.SecretScanningEnabled(pol) || policy.PipelineScanningEnabled(pol) {
+			if err := clone.CheckGitAvailable(); err != nil {
+				return fmt.Errorf("secret_scanning or pipeline_scanning is enabled in policy but %w", err)
 			}
-		}()
+		}
 	}
 
 	token, err := readToken()
@@ -131,30 +135,51 @@ func run() error {
 	}
 
 	// Listed once, up front, right after the client is ready: this is what
-	// lets the interactive "which repos to scan for secrets" picker below
-	// offer real, currently-existing repo names instead of requiring them
-	// typed from memory, and the same list is then reused by
-	// collectRepoReports so the org isn't listed twice.
+	// lets the interactive secret/pipeline-scanning menus below offer
+	// real, currently-existing repo names for their "which repos" question
+	// instead of requiring them typed from memory, and the same list is
+	// then reused by collectRepoReports so the org isn't listed twice.
 	active, err := listActiveRepos(ctx, client, org)
 	if err != nil {
 		return err
 	}
 
-	if interactive && (pol.SecretScanning.Mode == policy.SecretScanModeMarked || pol.PipelineScanning.Mode == policy.PipelineScanModeMarked) {
+	if interactive {
 		names := make([]string, len(active))
 		for i, repo := range active {
 			names[i] = repo.Name
 		}
-		if pol.SecretScanning.Mode == policy.SecretScanModeMarked {
-			if err := runSecretScanningRepoPickerMenu(&pol, names); err != nil {
-				return err
-			}
+		if err := runSecretScanningMenu(&pol, names); err != nil {
+			return err
 		}
-		if pol.PipelineScanning.Mode == policy.PipelineScanModeMarked {
-			if err := runPipelineScanningRepoPickerMenu(&pol, names); err != nil {
-				return err
-			}
+		if err := runPipelineScanningMenu(&pol, names); err != nil {
+			return err
 		}
+	}
+
+	// Now that pol reflects the operator's final answers (interactive) or
+	// is already final (flag-driven), set up the shared clone workspace if
+	// either scan ended up enabled. The flag-driven path already checked
+	// git availability above using this same, now-unchanged pol; the
+	// interactive path's check above used the policy file's on-disk
+	// defaults, so this re-checks in case the menu just turned scanning on
+	// interactively -- see the comment above runOrgAndPolicyMenu's call.
+	cloneBasedScanningEnabled := policy.SecretScanningEnabled(pol) || policy.PipelineScanningEnabled(pol)
+	var ws *clone.Workspace
+	if cloneBasedScanningEnabled {
+		if err := clone.CheckGitAvailable(); err != nil {
+			return fmt.Errorf("secret_scanning or pipeline_scanning is enabled in policy but %w", err)
+		}
+		clone.SweepStale()
+		ws, err = clone.NewWorkspace()
+		if err != nil {
+			return fmt.Errorf("create scan workspace: %w", err)
+		}
+		defer func() {
+			if err := ws.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, "warning: could not remove scan workspace:", err)
+			}
+		}()
 	}
 
 	orgReport, err := collectOrgReport(ctx, client, org, pol)
