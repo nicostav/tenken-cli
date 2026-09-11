@@ -294,3 +294,40 @@ secret_scanning:
   # Per-repo clone+scan timeout. 0 (the default) uses the tool's built-in
   # default rather than disabling the timeout.
   timeout_seconds: 0
+
+# Clones repos locally and analyzes their CI/CD pipeline definitions
+# (GitHub Actions workflows, etc.) for supply-chain risks with poutine
+# (github.com/boostsecurityio/poutine) -- not a GitHub API check, so it's
+# not in the original checklist mapping above. Opt-in and off by default
+# for the same reason as secret_scanning: cloning every repo in an org is
+# a lot more expensive than the API-only checks elsewhere in this file.
+# STATUS: IMPLEMENTED, but mode defaults to "none". Requires git on PATH,
+# same check as secret_scanning -- either one being enabled is enough to
+# trigger it. include_repos is a separate list from secret_scanning's:
+# an engagement can scan different, non-overlapping repo sets for each.
+# When both this and secret_scanning are enabled for the same repo, only
+# one clone is made and shared between the two scans -- see
+# secret_scanning.shallow above for which one decides the shared clone's
+# depth (poutine only ever looks at the clone's current state, so it
+# never needs full history on its own).
+pipeline_scanning:
+  # "all" scans every repo in scope, "marked" scans only the repos listed
+  # in include_repos below, "none" (the default) scans nothing.
+  mode: none
+
+  # Only consulted when mode is "marked". Separate from
+  # secret_scanning.include_repos above.
+  include_repos:
+    - payments-api
+    - infra-terraform
+
+  # poutine rule IDs treated as known, accepted risks for this engagement
+  # and excluded from findings, e.g.:
+  #   ignore_rules: [unpinned-action]
+  ignore_rules: []
+
+  # Per-repo clone+scan timeout. 0 (the default) uses the tool's built-in
+  # default rather than disabling the timeout. When both secret_scanning
+  # and pipeline_scanning are in scope for the same repo, the larger of
+  # the two effective timeouts governs the shared clone+scan phase.
+  timeout_seconds: 0
