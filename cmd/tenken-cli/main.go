@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rs/zerolog"
 	"golang.org/x/term"
 
 	"git.disroot.org/nicostav/tenken-cli/internal/clone"
@@ -21,6 +22,17 @@ import (
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
 )
+
+func init() {
+	// betterleaks and poutine both log through zerolog's global logger,
+	// which defaults to printing debug/info JSON lines straight to
+	// stderr -- neither library's own CLI-level log-level setup ever
+	// runs here, since both are used as in-process libraries rather than
+	// through their own command-line entrypoints. Disabling it keeps
+	// this tool's own curated stderr progress output (see repos.go) as
+	// the only thing printed during a scan.
+	zerolog.SetGlobalLevel(zerolog.Disabled)
+}
 
 func main() {
 	if err := run(); err != nil {

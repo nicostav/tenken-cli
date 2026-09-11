@@ -5,7 +5,7 @@
 # Rebuild this image whenever the Go version or Delve version needs to
 # change: `make dev-image`.
 
-ARG GO_VERSION=1.25
+ARG GO_VERSION=1.26
 FROM golang:${GO_VERSION}
 
 # The base image sets GOPATH=/go by default, but the Makefile's named-volume
@@ -23,10 +23,13 @@ ENV GOPATH=/root/go
 #
 # NOTE: Delve v1.27.1 requires go >= 1.25.0 to `go install` -- confirmed by
 # a failed build against GO_VERSION=1.23 (Aug 2026). GO_VERSION is pinned to
-# 1.25 to satisfy that. If a future Delve bump fails or behaves oddly, that
-# version skew is the first thing to check -- bump GO_VERSION (via
-# --build-arg or the default above), not the Delve pin, unless the Delve
-# pin itself is what's being bumped.
+# 1.26 (bumped from 1.25) because github.com/boostsecurityio/poutine's own
+# go.mod declares "go 1.26.0" as of the pinned version this module depends
+# on -- a lower toolchain here can't build it at all, not just a
+# reproducibility preference like the rest of this file's pins. If a future
+# Delve bump fails or behaves oddly, that version skew is the first thing
+# to check -- bump GO_VERSION (via --build-arg or the default above), not
+# the Delve pin, unless the Delve pin itself is what's being bumped.
 RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.1
 
 # /src is bind-mounted from the host, so it's owned by the host UID while

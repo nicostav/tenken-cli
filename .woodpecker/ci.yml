@@ -7,7 +7,7 @@ when:
 
 steps:
   - name: fmt
-    image: golang:1.25
+    image: golang:1.26
     commands:
       - test -z "$(gofmt -l .)"
 
@@ -17,6 +17,6 @@ steps:
       - golangci-lint run ./...
 
   - name: test
-    image: golang:1.25
+    image: golang:1.26
     commands:
       - go test ./...
