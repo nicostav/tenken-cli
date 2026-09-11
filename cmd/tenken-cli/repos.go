@@ -6,17 +6,61 @@ import (
 	"os"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"git.disroot.org/nicostav/tenken-cli/internal/clone"
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
-// defaultSecretScanTimeout bounds a single repo's clone+scan when
-// policy.SecretScanningPolicy.TimeoutSeconds is unset (0), so one
-// unexpectedly large repo can't stall the whole audit.
-const defaultSecretScanTimeout = 10 * time.Minute
+// defaultCloneScanTimeout bounds a single repo's clone plus whichever of
+// the two clone-based scans (secret scanning, pipeline scanning) are in
+// scope for it, when that scan's own *Policy.TimeoutSeconds is unset (0),
+// so one unexpectedly large repo can't stall the whole audit.
+const defaultCloneScanTimeout = 10 * time.Minute
+
+// cloneScanTimeout returns how long the shared clone plus whichever scans
+// are in scope for this repo may run before being abandoned. When both
+// secret and pipeline scanning are in scope, this is the larger of their
+// two effective timeouts (each falling back to defaultCloneScanTimeout
+// when its own TimeoutSeconds is unset) -- a slower-but-explicitly-
+// configured scan should never get cut short by the other scan's
+// shorter, possibly just-defaulted, timeout.
+func cloneScanTimeout(pol policy.Policy, needsSecrets, needsPipelines bool) time.Duration {
+	effective := func(seconds int) time.Duration {
+		if seconds > 0 {
+			return time.Duration(seconds) * time.Second
+		}
+		return defaultCloneScanTimeout
+	}
+
+	timeout := defaultCloneScanTimeout
+	if needsSecrets {
+		timeout = effective(pol.SecretScanning.TimeoutSeconds)
+	}
+	if needsPipelines {
+		if t := effective(pol.PipelineScanning.TimeoutSeconds); t > timeout {
+			timeout = t
+		}
+	}
+	return timeout
+}
+
+// cloneScanLabel names which clone-based scan(s) a repo's clone is for, in
+// the progress line printed before cloning starts.
+func cloneScanLabel(needsSecrets, needsPipelines bool) string {
+	switch {
+	case needsSecrets && needsPipelines:
+		return "secret + pipeline scan"
+	case needsSecrets:
+		return "secret scan"
+	default:
+		return "pipeline scan"
+	}
+}
 
 // listActiveRepos lists every non-archived repository in org. Called once,
 // up front -- before any secret-scanning repo picker and before the
@@ -125,29 +169,92 @@ func collectRepoReport(ctx context.Context, client *ghclient.Client, org string,
 	rr.SecretNames = secretNames
 	rr.Findings = append(rr.Findings, policy.EvaluateSecretNames(secretNames, pol)...)
 
-	if policy.ShouldScanRepo(repo.Name, pol) {
-		// Cloning + a full-history scan is by far the slowest step here --
-		// everything above is one or two fast API calls -- so it gets its
-		// own progress line rather than silently running inside the
-		// generic "[i/n] checking %s..." line above, which is otherwise
-		// the only clue a large repo's scan hasn't just hung.
-		fmt.Fprintf(os.Stderr, "  scanning %s for secrets (cloning + full history, this can take a while)...\n", repo.Name)
+	needsSecrets := policy.ShouldScanRepo(repo.Name, pol)
+	needsPipelines := policy.ShouldScanRepoForPipelines(repo.Name, pol)
 
-		timeout := defaultSecretScanTimeout
-		if pol.SecretScanning.TimeoutSeconds > 0 {
-			timeout = time.Duration(pol.SecretScanning.TimeoutSeconds) * time.Second
-		}
+	if needsSecrets || needsPipelines {
+		// Cloning + scanning is by far the slowest step here -- everything
+		// above is one or two fast API calls -- so it gets its own progress
+		// line rather than silently running inside the generic
+		// "[i/n] checking %s..." line above, which is otherwise the only
+		// clue a large repo's scan hasn't just hung. One clone is shared
+		// between both scans rather than cloning twice -- see
+		// internal/clone's package doc comment.
+		fmt.Fprintf(os.Stderr, "  cloning %s for %s (this can take a while)...\n", repo.Name, cloneScanLabel(needsSecrets, needsPipelines))
+
+		timeout := cloneScanTimeout(pol, needsSecrets, needsPipelines)
 		scanCtx, cancel := context.WithTimeout(ctx, timeout)
-		scanResult, err := secrets.ScanRepo(scanCtx, ws, repo.Name, repo.CloneURL, token, pol.SecretScanning.Shallow)
-		cancel()
-		if err != nil {
-			return report.RepoReport{}, fmt.Errorf("secret scan for %s: %w", repo.Name, err)
-		}
-		rr.SecretScan = scanResult
+		defer cancel()
 
-		scanFindings := policy.EvaluateSecretScan(scanResult, pol)
-		rr.Findings = append(rr.Findings, scanFindings...)
-		printSecretScanStatus(scanResult, scanFindings, color)
+		dir := ws.CloneDir(repo.Name)
+		defer func() { _ = ws.RemoveClone(repo.Name) }()
+
+		// Depth is driven by whichever scan actually needs history --
+		// betterleaks needs full history to find a secret that was
+		// committed and later deleted; poutine only ever looks at the
+		// clone's current state, so pipeline-scanning-only repos get a
+		// fast shallow clone. See internal/clone's package doc comment.
+		shallow := !needsSecrets || pol.SecretScanning.Shallow
+
+		if cloneErr := clone.CloneRepo(scanCtx, ws, repo.CloneURL, token, dir, shallow); cloneErr != nil {
+			unknownReason := fmt.Sprintf("clone failed: %s", cloneErr)
+			if needsSecrets {
+				result := &secrets.ScanResult{Unknown: true, UnknownReason: unknownReason}
+				rr.SecretScan = result
+				findings := policy.EvaluateSecretScan(result, pol)
+				rr.Findings = append(rr.Findings, findings...)
+				printSecretScanStatus(result, findings, color)
+			}
+			if needsPipelines {
+				result := &pipelines.ScanResult{Unknown: true, UnknownReason: unknownReason}
+				rr.PipelineScan = result
+				findings := policy.EvaluatePipelineScan(result, pol)
+				rr.Findings = append(rr.Findings, findings...)
+				printPipelineScanStatus(result, findings, color)
+			}
+			return rr, nil
+		}
+
+		var secretResult *secrets.ScanResult
+		var pipelineResult *pipelines.ScanResult
+
+		g, gctx := errgroup.WithContext(scanCtx)
+		if needsSecrets {
+			g.Go(func() error {
+				result, err := secrets.ScanRepo(gctx, dir, repo.CloneURL)
+				if err != nil {
+					return fmt.Errorf("secret scan for %s: %w", repo.Name, err)
+				}
+				secretResult = result
+				return nil
+			})
+		}
+		if needsPipelines {
+			g.Go(func() error {
+				result, err := pipelines.ScanRepo(gctx, dir)
+				if err != nil {
+					return fmt.Errorf("pipeline scan for %s: %w", repo.Name, err)
+				}
+				pipelineResult = result
+				return nil
+			})
+		}
+		if err := g.Wait(); err != nil {
+			return report.RepoReport{}, err
+		}
+
+		if secretResult != nil {
+			rr.SecretScan = secretResult
+			findings := policy.EvaluateSecretScan(secretResult, pol)
+			rr.Findings = append(rr.Findings, findings...)
+			printSecretScanStatus(secretResult, findings, color)
+		}
+		if pipelineResult != nil {
+			rr.PipelineScan = pipelineResult
+			findings := policy.EvaluatePipelineScan(pipelineResult, pol)
+			rr.Findings = append(rr.Findings, findings...)
+			printPipelineScanStatus(pipelineResult, findings, color)
+		}
 	}
 
 	return rr, nil
@@ -185,5 +292,31 @@ func printSecretScanStatus(result *secrets.ScanResult, scanFindings []policy.Fin
 	fmt.Fprintf(os.Stderr, "  secret scan: %d finding(s)\n", len(fails))
 	if err := report.PrintSecretFindings(os.Stderr, color, fails); err != nil {
 		fmt.Fprintln(os.Stderr, "  warning: could not print secret scan findings:", err)
+	}
+}
+
+// printPipelineScanStatus is printSecretScanStatus's counterpart for
+// pipeline scanning -- see its doc comment for the shared rationale.
+func printPipelineScanStatus(result *pipelines.ScanResult, scanFindings []policy.Finding, color bool) {
+	if result.Unknown {
+		fmt.Fprintf(os.Stderr, "  pipeline scan: unknown -- %s\n", result.UnknownReason)
+		return
+	}
+
+	var fails []*pipelines.Finding
+	for _, f := range scanFindings {
+		if f.Status == policy.StatusFail && f.PipelineScan != nil {
+			fails = append(fails, f.PipelineScan)
+		}
+	}
+
+	if len(fails) == 0 {
+		fmt.Fprintln(os.Stderr, "  pipeline scan: clean")
+		return
+	}
+
+	fmt.Fprintf(os.Stderr, "  pipeline scan: %d finding(s)\n", len(fails))
+	if err := report.PrintPipelineFindings(os.Stderr, color, fails); err != nil {
+		fmt.Fprintln(os.Stderr, "  warning: could not print pipeline scan findings:", err)
 	}
 }

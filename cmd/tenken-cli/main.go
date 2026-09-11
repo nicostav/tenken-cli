@@ -82,15 +82,18 @@ func run() error {
 		}
 	}
 
-	// Secret scanning clones repos locally, so it needs git on PATH and a
+	// Secret scanning and pipeline scanning both clone repos locally
+	// (sharing one clone per repo -- see internal/clone's package doc
+	// comment), so either one being enabled needs git on PATH and a
 	// scratch directory -- check and prepare both before prompting for a
 	// token, so a missing git fails fast rather than partway through the
-	// audit. See internal/secrets' package doc for why betterleaks rather
-	// than gitleaks.
+	// audit. See internal/secrets' and internal/pipelines' package docs
+	// for why betterleaks and poutine, respectively.
+	cloneBasedScanningEnabled := policy.SecretScanningEnabled(pol) || policy.PipelineScanningEnabled(pol)
 	var ws *clone.Workspace
-	if policy.SecretScanningEnabled(pol) {
+	if cloneBasedScanningEnabled {
 		if err := clone.CheckGitAvailable(); err != nil {
-			return fmt.Errorf("secret_scanning is enabled in policy but %w", err)
+			return fmt.Errorf("secret_scanning or pipeline_scanning is enabled in policy but %w", err)
 		}
 		clone.SweepStale()
 		ws, err = clone.NewWorkspace()
@@ -137,13 +140,20 @@ func run() error {
 		return err
 	}
 
-	if interactive && pol.SecretScanning.Mode == policy.SecretScanModeMarked {
+	if interactive && (pol.SecretScanning.Mode == policy.SecretScanModeMarked || pol.PipelineScanning.Mode == policy.PipelineScanModeMarked) {
 		names := make([]string, len(active))
 		for i, repo := range active {
 			names[i] = repo.Name
 		}
-		if err := runSecretScanningRepoPickerMenu(&pol, names); err != nil {
-			return err
+		if pol.SecretScanning.Mode == policy.SecretScanModeMarked {
+			if err := runSecretScanningRepoPickerMenu(&pol, names); err != nil {
+				return err
+			}
+		}
+		if pol.PipelineScanning.Mode == policy.PipelineScanModeMarked {
+			if err := runPipelineScanningRepoPickerMenu(&pol, names); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -159,10 +169,11 @@ func run() error {
 
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
-			Timestamp:      startedAt,
-			Org:            org,
-			PolicyFile:     policyPath,
-			SecretScanning: pol.SecretScanning,
+			Timestamp:        startedAt,
+			Org:              org,
+			PolicyFile:       policyPath,
+			SecretScanning:   pol.SecretScanning,
+			PipelineScanning: pol.PipelineScanning,
 		},
 		Org:   orgReport,
 		Repos: repoReports,

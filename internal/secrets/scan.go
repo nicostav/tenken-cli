@@ -10,8 +10,6 @@ import (
 	"github.com/betterleaks/betterleaks/detect"
 	"github.com/betterleaks/betterleaks/sources"
 	"github.com/betterleaks/betterleaks/sources/scm"
-
-	"git.disroot.org/nicostav/tenken-cli/internal/clone"
 )
 
 // secretMaskPercent is how much of a matched secret's value gets masked
@@ -23,13 +21,20 @@ import (
 // usable credential on its own.
 const secretMaskPercent = 80
 
-// ScanRepo clones cloneURL into ws and scans its commit history for
-// secrets with betterleaks, then removes the clone (see
-// Workspace.RemoveClone) so peak disk usage doesn't grow with every repo
-// scanned in the run. A clone or scan failure degrades to an Unknown
-// result rather than a hard error -- consistent with how the rest of this
-// tool treats a check that couldn't run (see internal/github's 403
-// handling) -- so one repo's scan failing doesn't abort the whole audit.
+// ScanRepo scans dir -- an already-cloned repository (see internal/clone,
+// which owns cloning; the same clone is shared with internal/pipelines'
+// poutine scan against the same directory rather than cloning twice) --
+// for secrets across its commit history with betterleaks. cloneURL is
+// dir's origin -- not used to clone anything here, only to build GitHub
+// web links for any finding and to populate betterleaks' own
+// sources.Git.RemoteURL. A scan failure degrades to an Unknown result
+// rather than a hard error -- consistent with how the rest of this tool
+// treats a check that couldn't run (see internal/github's 403 handling)
+// -- so one repo's scan failing doesn't abort the whole audit. dir must
+// already be a full (not shallow) clone for this scan to find secrets
+// that were committed and later deleted -- see
+// policy.SecretScanningPolicy.Shallow and the caller in cmd/tenken-cli
+// that decides the shared clone's depth.
 //
 // KNOWN LIMITATION: betterleaks' detector construction path calls
 // zerolog's Fatal(), which exits the process, on certain internal
@@ -41,14 +46,7 @@ const secretMaskPercent = 80
 // crash-isolated from the rest of the audit run as every other check in
 // this tool -- worth revisiting if betterleaks ever exposes a
 // non-fatal path for this.
-func ScanRepo(ctx context.Context, ws *clone.Workspace, repoName, cloneURL, token string, shallow bool) (*ScanResult, error) {
-	dir := ws.CloneDir(repoName)
-	defer func() { _ = ws.RemoveClone(repoName) }()
-
-	if err := clone.CloneRepo(ctx, ws, cloneURL, token, dir, shallow); err != nil {
-		return &ScanResult{Unknown: true, UnknownReason: fmt.Sprintf("clone failed: %s", err)}, nil
-	}
-
+func ScanRepo(ctx context.Context, dir, cloneURL string) (*ScanResult, error) {
 	cfg, err := config.Default()
 	if err != nil {
 		return nil, fmt.Errorf("load default betterleaks ruleset: %w", err)

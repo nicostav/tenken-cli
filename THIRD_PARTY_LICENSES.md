@@ -7,9 +7,11 @@ change (a policy change deliberately does not auto-run this, so a license
 shift in a dependency gets seen and reviewed rather than silently regenerated
 away).
 
-All permissive (MIT / BSD-2-Clause / BSD-3-Clause / 0BSD / Apache-2.0) except
-two Mozilla Public License 2.0 packages (`hashicorp/go-version`,
-`hashicorp/golang-lru`) -- weak copyleft, but since neither is modified here,
+All permissive (MIT / ISC / BSD-2-Clause / BSD-3-Clause / 0BSD / Apache-2.0)
+except three Mozilla Public License 2.0 packages (`hashicorp/go-version`,
+`hashicorp/golang-lru`, and `cyphar/filepath-securejoin` -- the last
+dual-licensed under MPL-2.0 or BSD-3-Clause, so the BSD-3-Clause option can
+be relied on instead) -- weak copyleft, but since none is modified here,
 only imported unmodified as a library, MPL-2.0 imposes no obligation on the
 rest of this codebase. No GPL/LGPL/AGPL anywhere in the dependency tree.
 
@@ -17,7 +19,9 @@ rest of this codebase. No GPL/LGPL/AGPL anywhere in the dependency tree.
 |---|---|---|
 | dario.cat/mergo | BSD-3-Clause | [source](https://github.com/imdario/mergo/blob/v1.0.2/LICENSE) |
 | github.com/Masterminds/semver/v3 | MIT | [source](https://github.com/Masterminds/semver/blob/v3.4.0/LICENSE.txt) |
+| github.com/ProtonMail/go-crypto | BSD-3-Clause | [source](https://github.com/ProtonMail/go-crypto/blob/v1.4.1/LICENSE) |
 | github.com/STARRY-S/zip | BSD-3-Clause | [source](https://github.com/STARRY-S/zip/blob/v0.2.3/LICENSE) |
+| github.com/agnivade/levenshtein | MIT | [source](https://github.com/agnivade/levenshtein/blob/v1.2.1/License.txt) |
 | github.com/andybalholm/brotli | MIT | [source](https://github.com/andybalholm/brotli/blob/v1.2.1/LICENSE) |
 | github.com/andybalholm/brotli/flate | BSD-3-Clause | [source](https://github.com/andybalholm/brotli/blob/v1.2.1/flate/LICENSE) |
 | github.com/atotto/clipboard | BSD-3-Clause | [source](https://github.com/atotto/clipboard/blob/v0.1.4/LICENSE) |
@@ -26,7 +30,9 @@ rest of this codebase. No GPL/LGPL/AGPL anywhere in the dependency tree.
 | github.com/bodgit/plumbing | BSD-3-Clause | [source](https://github.com/bodgit/plumbing/blob/v1.3.0/LICENSE) |
 | github.com/bodgit/sevenzip | BSD-3-Clause | [source](https://github.com/bodgit/sevenzip/blob/v1.6.2/LICENSE) |
 | github.com/bodgit/windows | BSD-3-Clause | [source](https://github.com/bodgit/windows/blob/v1.0.1/LICENSE) |
+| github.com/boostsecurityio/poutine | Apache-2.0 | [source](https://github.com/boostsecurityio/poutine/blob/v1.1.6/LICENSE) |
 | github.com/catppuccin/go | MIT | [source](https://github.com/catppuccin/go/blob/v0.3.0/LICENSE) |
+| github.com/cespare/xxhash/v2 | MIT | [source](https://github.com/cespare/xxhash/blob/v2.3.0/LICENSE.txt) |
 | github.com/charlievieth/fastwalk | MIT | [source](https://github.com/charlievieth/fastwalk/blob/v1.0.14/LICENSE) |
 | github.com/charmbracelet/bubbles | MIT | [source](https://github.com/charmbracelet/bubbles/blob/23b8fd6302d7/LICENSE) |
 | github.com/charmbracelet/bubbletea | MIT | [source](https://github.com/charmbracelet/bubbletea/blob/v1.3.6/LICENSE) |
@@ -39,35 +45,54 @@ rest of this codebase. No GPL/LGPL/AGPL anywhere in the dependency tree.
 | github.com/charmbracelet/x/term | MIT | [source](https://github.com/charmbracelet/x/blob/term/v0.2.2/term/LICENSE) |
 | github.com/clipperhouse/displaywidth | MIT | [source](https://github.com/clipperhouse/displaywidth/blob/v0.11.0/LICENSE) |
 | github.com/clipperhouse/uax29/v2/graphemes | MIT | [source](https://github.com/clipperhouse/uax29/blob/v2.7.0/LICENSE) |
+| github.com/cloudflare/circl | BSD-3-Clause | [source](https://github.com/cloudflare/circl/blob/v1.6.3/LICENSE) |
+| github.com/cyphar/filepath-securejoin | MPL-2.0 | [source](https://github.com/cyphar/filepath-securejoin/blob/v0.6.1/COPYING.md) |
+| github.com/cyphar/filepath-securejoin | BSD-3-Clause | [source](https://github.com/cyphar/filepath-securejoin/blob/v0.6.1/COPYING.md) |
 | github.com/dlclark/regexp2 | MIT | [source](https://github.com/dlclark/regexp2/blob/v1.11.5/LICENSE) |
 | github.com/dsnet/compress | BSD-3-Clause | [source](https://github.com/dsnet/compress/blob/39efe44ab707/LICENSE.md) |
 | github.com/dustin/go-humanize | MIT | [source](https://github.com/dustin/go-humanize/blob/v1.0.1/LICENSE) |
+| github.com/emirpasic/gods | BSD-2-Clause | [source](https://github.com/emirpasic/gods/blob/v1.18.1/LICENSE) |
+| github.com/emirpasic/gods | ISC | [source](https://github.com/emirpasic/gods/blob/v1.18.1/LICENSE) |
 | github.com/expr-lang/expr | MIT | [source](https://github.com/expr-lang/expr/blob/v1.17.8/LICENSE) |
 | github.com/fatih/semgroup | BSD-3-Clause | [source](https://github.com/fatih/semgroup/blob/v1.2.0/LICENSE) |
 | github.com/gitleaks/go-gitdiff/gitdiff | MIT | [source](https://github.com/gitleaks/go-gitdiff/blob/v0.9.1/LICENSE) |
+| github.com/go-git/gcfg/v2 | BSD-3-Clause | [source](https://github.com/go-git/gcfg/blob/v2.0.2/LICENSE) |
+| github.com/go-git/go-billy/v6 | Apache-2.0 | [source](https://github.com/go-git/go-billy/blob/593ae452e14d/LICENSE) |
+| github.com/go-git/go-git/v6 | Apache-2.0 | [source](https://github.com/go-git/go-git/blob/8126d61b3452/LICENSE) |
 | github.com/go-sprout/sprout | MIT | [source](https://github.com/go-sprout/sprout/blob/v1.0.3/LICENSE.txt) |
+| github.com/gobwas/glob | MIT | [source](https://github.com/gobwas/glob/blob/v0.2.3/LICENSE) |
+| github.com/golang/groupcache/lru | Apache-2.0 | [source](https://github.com/golang/groupcache/blob/2c02b8208cf8/LICENSE) |
 | github.com/google/go-github/v72/github | BSD-3-Clause | [source](https://github.com/google/go-github/blob/v72.0.0/LICENSE) |
 | github.com/google/go-github/v90/github | BSD-3-Clause | [source](https://github.com/google/go-github/blob/v90.0.0/LICENSE) |
 | github.com/google/go-querystring/query | BSD-3-Clause | [source](https://github.com/google/go-querystring/blob/v1.2.0/LICENSE) |
 | github.com/google/uuid | BSD-3-Clause | [source](https://github.com/google/uuid/blob/v1.6.0/LICENSE) |
 | github.com/h2non/filetype | MIT | [source](https://github.com/h2non/filetype/blob/v1.1.3/LICENSE) |
-| github.com/hashicorp/go-version | MPL-2.0 | [source](https://github.com/hashicorp/go-version/blob/v1.7.0/LICENSE) |
+| github.com/hashicorp/go-version | MPL-2.0 | [source](https://github.com/hashicorp/go-version/blob/v1.9.0/LICENSE) |
 | github.com/hashicorp/golang-lru/v2 | MPL-2.0 | [source](https://github.com/hashicorp/golang-lru/blob/v2.0.7/LICENSE) |
 | github.com/hashicorp/golang-lru/v2/simplelru | BSD-3-Clause | [source](https://github.com/hashicorp/golang-lru/blob/v2.0.7/simplelru/LICENSE_list) |
+| github.com/kevinburke/ssh_config | MIT | [source](https://github.com/kevinburke/ssh_config/blob/v1.6.0/LICENSE) |
 | github.com/klauspost/compress | MIT | [source](https://github.com/klauspost/compress/blob/v1.18.6/LICENSE) |
 | github.com/klauspost/compress | Apache-2.0 | [source](https://github.com/klauspost/compress/blob/v1.18.6/LICENSE) |
 | github.com/klauspost/compress | BSD-3-Clause | [source](https://github.com/klauspost/compress/blob/v1.18.6/LICENSE) |
 | github.com/klauspost/compress/internal/snapref | BSD-3-Clause | [source](https://github.com/klauspost/compress/blob/v1.18.6/internal/snapref/LICENSE) |
 | github.com/klauspost/compress/s2 | BSD-3-Clause | [source](https://github.com/klauspost/compress/blob/v1.18.6/s2/LICENSE) |
 | github.com/klauspost/compress/zstd/internal/xxhash | MIT | [source](https://github.com/klauspost/compress/blob/v1.18.6/zstd/internal/xxhash/LICENSE.txt) |
+| github.com/klauspost/cpuid/v2 | MIT | [source](https://github.com/klauspost/cpuid/blob/v2.3.0/LICENSE) |
 | github.com/klauspost/pgzip | MIT | [source](https://github.com/klauspost/pgzip/blob/v1.2.6/LICENSE) |
+| github.com/lestrrat-go/blackmagic | MIT | [source](https://github.com/lestrrat-go/blackmagic/blob/v1.0.4/LICENSE) |
+| github.com/lestrrat-go/dsig | MIT | [source](https://github.com/lestrrat-go/dsig/blob/v1.0.0/LICENSE) |
+| github.com/lestrrat-go/httpcc | MIT | [source](https://github.com/lestrrat-go/httpcc/blob/v1.0.1/LICENSE) |
+| github.com/lestrrat-go/httprc/v3 | MIT | [source](https://github.com/lestrrat-go/httprc/blob/v3.0.5/LICENSE) |
+| github.com/lestrrat-go/jwx/v3 | MIT | [source](https://github.com/lestrrat-go/jwx/blob/v3.0.13/LICENSE) |
+| github.com/lestrrat-go/option/v2 | MIT | [source](https://github.com/lestrrat-go/option/blob/v2.0.0/LICENSE) |
 | github.com/lucasb-eyer/go-colorful | MIT | [source](https://github.com/lucasb-eyer/go-colorful/blob/v1.3.0/LICENSE) |
 | github.com/mattn/go-colorable | MIT | [source](https://github.com/mattn/go-colorable/blob/v0.1.14/LICENSE) |
 | github.com/mattn/go-isatty | MIT | [source](https://github.com/mattn/go-isatty/blob/v0.0.20/LICENSE) |
-| github.com/mattn/go-runewidth | MIT | [source](https://github.com/mattn/go-runewidth/blob/v0.0.20/LICENSE) |
+| github.com/mattn/go-runewidth | MIT | [source](https://github.com/mattn/go-runewidth/blob/v0.0.21/LICENSE) |
 | github.com/mholt/archives | MIT | [source](https://github.com/mholt/archives/blob/ef71b7a32fae/LICENSE) |
 | github.com/mikelolasagasti/xz | BSD-0-Clause | [source](https://github.com/mikelolasagasti/xz/blob/v1.0.1/LICENSE) |
 | github.com/minio/minlz | Apache-2.0 | [source](https://github.com/minio/minlz/blob/v1.1.1/LICENSE) |
+| github.com/mitchellh/colorstring | MIT | [source](https://github.com/mitchellh/colorstring/blob/d06e56a500db/LICENSE) |
 | github.com/mitchellh/copystructure | MIT | [source](https://github.com/mitchellh/copystructure/blob/v1.2.0/LICENSE) |
 | github.com/mitchellh/hashstructure/v2 | MIT | [source](https://github.com/mitchellh/hashstructure/blob/v2.0.2/LICENSE) |
 | github.com/mitchellh/reflectwalk | MIT | [source](https://github.com/mitchellh/reflectwalk/blob/v1.0.2/LICENSE) |
@@ -75,25 +100,46 @@ rest of this codebase. No GPL/LGPL/AGPL anywhere in the dependency tree.
 | github.com/muesli/cancelreader | MIT | [source](https://github.com/muesli/cancelreader/blob/v0.2.2/LICENSE) |
 | github.com/muesli/termenv | MIT | [source](https://github.com/muesli/termenv/blob/v0.16.0/LICENSE) |
 | github.com/nwaples/rardecode/v2 | BSD-2-Clause | [source](https://github.com/nwaples/rardecode/blob/v2.2.2/LICENSE) |
+| github.com/open-policy-agent/opa | Apache-2.0 | [source](https://github.com/open-policy-agent/opa/blob/v1.15.1/LICENSE) |
+| github.com/open-policy-agent/opa/internal/edittree/bitvector | BSD-3-Clause | [source](https://github.com/open-policy-agent/opa/blob/v1.15.1/internal/edittree/bitvector/license.txt) |
+| github.com/open-policy-agent/opa/internal/gojsonschema | Apache-2.0 | [source](https://github.com/open-policy-agent/opa/blob/v1.15.1/internal/gojsonschema/LICENSE-APACHE-2.0.txt) |
+| github.com/open-policy-agent/opa/internal/semver | Apache-2.0 | [source](https://github.com/open-policy-agent/opa/blob/v1.15.1/internal/semver/LICENSE) |
+| github.com/package-url/packageurl-go | MIT | [source](https://github.com/package-url/packageurl-go/blob/v0.1.5/LICENSE) |
 | github.com/pelletier/go-toml/v2 | MIT | [source](https://github.com/pelletier/go-toml/blob/v2.3.1/LICENSE) |
 | github.com/pierrec/lz4/v4 | BSD-3-Clause | [source](https://github.com/pierrec/lz4/blob/v4.1.26/LICENSE) |
+| github.com/pjbgf/sha1cd | Apache-2.0 | [source](https://github.com/pjbgf/sha1cd/blob/v0.5.0/LICENSE) |
 | github.com/pkoukk/tiktoken-go | MIT | [source](https://github.com/pkoukk/tiktoken-go/blob/v0.1.8/LICENSE) |
+| github.com/rcrowley/go-metrics | BSD-2-Clause | [source](https://github.com/rcrowley/go-metrics/blob/65e299d6c5c9/LICENSE) |
 | github.com/rivo/uniseg | MIT | [source](https://github.com/rivo/uniseg/blob/v0.4.7/LICENSE.txt) |
 | github.com/rrethy/ahocorasick | MIT | [source](https://github.com/rrethy/ahocorasick/blob/v1.0.0/LICENSE) |
-| github.com/rs/zerolog | MIT | [source](https://github.com/rs/zerolog/blob/v1.33.0/LICENSE) |
+| github.com/rs/zerolog | MIT | [source](https://github.com/rs/zerolog/blob/v1.35.0/LICENSE) |
+| github.com/schollz/progressbar/v3 | MIT | [source](https://github.com/schollz/progressbar/blob/v3.19.0/LICENSE) |
+| github.com/sergi/go-diff/diffmatchpatch | MIT | [source](https://github.com/sergi/go-diff/blob/v1.4.0/LICENSE) |
 | github.com/shurcooL/githubv4 | MIT | [source](https://github.com/shurcooL/githubv4/blob/2402fdf4a9ed/LICENSE) |
 | github.com/shurcooL/graphql | MIT | [source](https://github.com/shurcooL/graphql/blob/7ee5256398cf/LICENSE) |
+| github.com/sirupsen/logrus | MIT | [source](https://github.com/sirupsen/logrus/blob/v1.9.4/LICENSE) |
 | github.com/sorairolake/lzip-go | Apache-2.0 | [source](https://github.com/sorairolake/lzip-go/blob/v0.3.8/LICENSE-APACHE) |
 | github.com/spf13/afero | Apache-2.0 | [source](https://github.com/spf13/afero/blob/v1.15.0/LICENSE.txt) |
 | github.com/spf13/cast | MIT | [source](https://github.com/spf13/cast/blob/v1.10.0/LICENSE) |
+| github.com/tchap/go-patricia/v2/patricia | MIT | [source](https://github.com/tchap/go-patricia/blob/v2.3.3/LICENSE) |
 | github.com/ulikunitz/xz | BSD-3-Clause | [source](https://github.com/ulikunitz/xz/blob/v0.5.15/LICENSE) |
+| github.com/valyala/fastjson | MIT | [source](https://github.com/valyala/fastjson/blob/v1.6.10/LICENSE) |
+| github.com/vektah/gqlparser/v2 | MIT | [source](https://github.com/vektah/gqlparser/blob/v2.5.32/LICENSE) |
+| github.com/xeipuuv/gojsonpointer | Apache-2.0 | [source](https://github.com/xeipuuv/gojsonpointer/blob/02993c407bfb/LICENSE-APACHE-2.0.txt) |
+| github.com/xeipuuv/gojsonreference | Apache-2.0 | [source](https://github.com/xeipuuv/gojsonreference/blob/bd5ef7bd5415/LICENSE-APACHE-2.0.txt) |
 | github.com/xo/terminfo | MIT | [source](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) |
+| github.com/yashtewari/glob-intersection | Apache-2.0 | [source](https://github.com/yashtewari/glob-intersection/blob/v0.2.0/LICENSE) |
+| go.yaml.in/yaml/v2 | Apache-2.0 | [source](https://github.com/yaml/go-yaml/blob/v2.4.4/LICENSE) |
 | go.yaml.in/yaml/v3 | MIT | [source](https://github.com/yaml/go-yaml/blob/v3.0.4/LICENSE) |
 | go4.org/readerutil | Apache-2.0 | [source](https://github.com/go4org/go4/blob/a5071408f32f/LICENSE) |
 | golang.org/x/crypto | BSD-3-Clause | [source](https://cs.opensource.google/go/x/crypto/+/v0.53.0:LICENSE) |
-| golang.org/x/exp/maps | BSD-3-Clause | [source](https://cs.opensource.google/go/x/exp/+/aa4b98e5:LICENSE) |
+| golang.org/x/exp/maps | BSD-3-Clause | [source](https://cs.opensource.google/go/x/exp/+/42675ada:LICENSE) |
+| golang.org/x/net | BSD-3-Clause | [source](https://cs.opensource.google/go/x/net/+/v0.55.0:LICENSE) |
 | golang.org/x/sync | BSD-3-Clause | [source](https://cs.opensource.google/go/x/sync/+/v0.21.0:LICENSE) |
-| golang.org/x/sys/unix | BSD-3-Clause | [source](https://cs.opensource.google/go/x/sys/+/v0.47.0:LICENSE) |
+| golang.org/x/sys | BSD-3-Clause | [source](https://cs.opensource.google/go/x/sys/+/v0.47.0:LICENSE) |
 | golang.org/x/term | BSD-3-Clause | [source](https://cs.opensource.google/go/x/term/+/v0.45.0:LICENSE) |
 | golang.org/x/text | BSD-3-Clause | [source](https://cs.opensource.google/go/x/text/+/v0.39.0:LICENSE) |
 | gopkg.in/yaml.v3 | MIT | [source](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE) |
+| sigs.k8s.io/yaml | MIT | [source](https://github.com/kubernetes-sigs/yaml/blob/v1.6.0/LICENSE) |
+| sigs.k8s.io/yaml | Apache-2.0 | [source](https://github.com/kubernetes-sigs/yaml/blob/v1.6.0/LICENSE) |
+| sigs.k8s.io/yaml | BSD-3-Clause | [source](https://github.com/kubernetes-sigs/yaml/blob/v1.6.0/LICENSE) |

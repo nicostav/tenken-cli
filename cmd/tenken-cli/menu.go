@@ -127,6 +127,10 @@ func runMenu() (org, policyPath string, pol policy.Policy, err error) {
 		return "", "", policy.Policy{}, err
 	}
 
+	if err := runPipelineScanningMenu(&pol); err != nil {
+		return "", "", policy.Policy{}, err
+	}
+
 	return org, policyPath, pol, nil
 }
 
@@ -288,6 +292,132 @@ func runSecretScanningManualRepoMenu(pol *policy.Policy) error {
 	}
 
 	pol.SecretScanning.IncludeRepos = splitCommaList(includeRepos)
+	return nil
+}
+
+// runPipelineScanningMenu prompts for pipeline_scanning.mode and which
+// poutine rule IDs to ignore, pre-filled from pol's values loaded from the
+// policy file -- same override-is-interactive-only-and-never-persisted
+// rule as runSecretScanningMenu. It does NOT ask which repos to scan when
+// mode is "marked" -- see runPipelineScanningRepoPickerMenu, called
+// afterwards once the live repo list is available (see main.go's run for
+// the ordering).
+func runPipelineScanningMenu(pol *policy.Policy) error {
+	mode := pol.PipelineScanning.Mode
+	switch mode {
+	case policy.PipelineScanModeAll, policy.PipelineScanModeMarked, policy.PipelineScanModeNone:
+		// already a valid value loaded from the file -- keep it as the default
+	default:
+		mode = policy.PipelineScanModeNone
+	}
+
+	ignoreRules := strings.Join(pol.PipelineScanning.IgnoreRules, ", ")
+
+	modeGroup := huh.NewGroup(
+		huh.NewSelect[string]().
+			Title("Pipeline scanning").
+			Description("Clones repos locally and analyzes CI/CD pipeline definitions for supply-chain risks (poutine).").
+			Options(
+				huh.NewOption("Don't scan pipelines", policy.PipelineScanModeNone),
+				huh.NewOption("Scan every repo", policy.PipelineScanModeAll),
+				huh.NewOption("Scan only specific repos", policy.PipelineScanModeMarked),
+			).
+			Value(&mode),
+	)
+
+	ignoreRulesGroup := huh.NewGroup(
+		huh.NewInput().
+			Title("Rule IDs to ignore").
+			Description("Comma-separated poutine rule IDs, e.g. ones you've confirmed as accepted risk from a prior run's findings.").
+			Placeholder("unpinned-action").
+			Value(&ignoreRules),
+	).WithHideFunc(func() bool {
+		return mode == policy.PipelineScanModeNone
+	})
+
+	form := huh.NewForm(modeGroup, ignoreRulesGroup).WithTheme(tenkenTheme())
+	if err := form.Run(); err != nil {
+		return fmt.Errorf("run pipeline scanning menu: %w", err)
+	}
+
+	pol.PipelineScanning.Mode = mode
+	pol.PipelineScanning.IgnoreRules = splitCommaList(ignoreRules)
+
+	return nil
+}
+
+// runPipelineScanningRepoPickerMenu is runSecretScanningRepoPickerMenu's
+// counterpart for pipeline scanning -- same filterable-multi-select
+// behavior, same fallback to manual entry when there's no live repo list,
+// just targeting pol.PipelineScanning.IncludeRepos (deliberately separate
+// from pol.SecretScanning.IncludeRepos -- an engagement may want the two
+// scans turned on for different, non-overlapping repo sets).
+func runPipelineScanningRepoPickerMenu(pol *policy.Policy, repoNames []string) error {
+	if pol.PipelineScanning.Mode != policy.PipelineScanModeMarked {
+		return nil
+	}
+
+	if len(repoNames) == 0 {
+		fmt.Fprintln(os.Stderr, "warning: no repositories found to pick from; falling back to manual entry")
+		return runPipelineScanningManualRepoMenu(pol)
+	}
+
+	existing := make(map[string]bool, len(repoNames))
+	for _, name := range repoNames {
+		existing[name] = true
+	}
+	selected := make([]string, 0, len(pol.PipelineScanning.IncludeRepos))
+	for _, name := range pol.PipelineScanning.IncludeRepos {
+		if existing[name] {
+			selected = append(selected, name)
+		}
+	}
+
+	options := make([]huh.Option[string], 0, len(repoNames))
+	for _, name := range repoNames {
+		options = append(options, huh.NewOption(name, name))
+	}
+
+	height := len(options) + 2
+	if height > maxRepoPickerHeight {
+		height = maxRepoPickerHeight
+	}
+
+	form := huh.NewForm(huh.NewGroup(
+		huh.NewMultiSelect[string]().
+			Title("Repos to scan for pipeline risk").
+			Description("Space to toggle, type to filter, enter to confirm.").
+			Filterable(true).
+			Height(height).
+			Options(options...).
+			Value(&selected),
+	)).WithTheme(tenkenTheme())
+	if err := form.Run(); err != nil {
+		return fmt.Errorf("run pipeline scanning repo picker: %w", err)
+	}
+
+	pol.PipelineScanning.IncludeRepos = selected
+	return nil
+}
+
+// runPipelineScanningManualRepoMenu is runSecretScanningManualRepoMenu's
+// counterpart for pipeline scanning -- see runPipelineScanningRepoPickerMenu.
+func runPipelineScanningManualRepoMenu(pol *policy.Policy) error {
+	includeRepos := strings.Join(pol.PipelineScanning.IncludeRepos, ", ")
+
+	form := huh.NewForm(huh.NewGroup(
+		huh.NewInput().
+			Title("Repos to scan").
+			Description("Comma-separated repo names.").
+			Placeholder("payments-api, infra-terraform").
+			Validate(huh.ValidateNotEmpty()).
+			Value(&includeRepos),
+	)).WithTheme(tenkenTheme())
+	if err := form.Run(); err != nil {
+		return fmt.Errorf("run pipeline scanning repo menu: %w", err)
+	}
+
+	pol.PipelineScanning.IncludeRepos = splitCommaList(includeRepos)
 	return nil
 }
 
