@@ -3,6 +3,7 @@
 A CLI for auditing GitHub org/repo settings for CI/CD security reviews,
 evaluated against a per-engagement YAML policy file.
 
+
 ## Preview
 
 ```
@@ -47,6 +48,7 @@ repo: sample-payments-api
           in: deploy / configure-aws-credentials
 ```
 
+
 ## Contents
 
 - [Usage](#usage)
@@ -56,6 +58,7 @@ repo: sample-payments-api
 - [Output](#output)
 - [Building locally](#building-locally)
 - [License](#license)
+
 
 ## Usage
 
@@ -82,6 +85,7 @@ tool.
 At the end of a run you're asked whether to save the full JSON report,
 written to the working directory as `tenken-<org>-<timestamp>.json`.
 
+
 ## Required PAT permissions
 
 Use a fine-grained PAT scoped to the organization being audited, with:
@@ -103,6 +107,7 @@ than a silent pass or failure. Clone-based scanning (secret scanning,
 pipeline scanning) needs no scope beyond `Repository: Contents: Read`
 already listed above.
 
+
 ## Policy configuration
 
 Copy `example-policy.yml` per engagement and edit the thresholds:
@@ -114,6 +119,7 @@ tenken-cli --org customer-a --policy customer-a.yaml
 
 Policy thresholds always live in this YAML file, never hardcoded in Go —
 that's what lets the same binary serve every customer engagement.
+
 
 ## Clone-based scanning
 
@@ -155,6 +161,7 @@ the start of the next one. Cloning also ignores any ambient git credential
 helper configured on the host, so a clone never authenticates as anything
 other than the PAT you supplied at the prompt.
 
+
 ## Output
 
 Every run produces a JSON report containing run metadata (timestamp, org,
@@ -168,6 +175,7 @@ repo and file in the terminal summary; secret-scan matches additionally
 link back to the offending commit and file (pipeline-scan findings are
 about current config, not a specific commit, so they carry a severity
 badge and job/step location instead).
+
 
 ## Building locally
 
@@ -189,6 +197,7 @@ make clean-image    # remove the local dev/debug image
 ```
 
 Run `make help` for the full list with descriptions.
+
 
 ## License
 
