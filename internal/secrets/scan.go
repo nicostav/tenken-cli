@@ -25,8 +25,9 @@ const secretMaskPercent = 80
 // which owns cloning; the same clone is shared with internal/pipelines'
 // poutine scan against the same directory rather than cloning twice) --
 // for secrets across its commit history with betterleaks. cloneURL is
-// dir's origin -- not used to clone anything here, only to build GitHub
-// web links for any finding and to populate betterleaks' own
+// dir's origin -- not used to clone anything here, only to build a web
+// link for any finding (GitHub and Gitea/Forgejo both understood -- see
+// commitAndFileURLs) and to populate betterleaks' own
 // sources.Git.RemoteURL. A scan failure degrades to an Unknown result
 // rather than a hard error -- consistent with how the rest of this tool
 // treats a check that couldn't run (see internal/github's 403 handling)
@@ -104,21 +105,24 @@ func ScanRepo(ctx context.Context, dir, cloneURL string) (*ScanResult, error) {
 	return result, nil
 }
 
-// commitAndFileURLs builds GitHub web links for browsing straight to a
-// finding, given the repo's clone URL plus the finding's commit/file/line
-// range. Returns empty strings (rather than a guessed or broken link) when
-// cloneURL isn't a recognizable https://github.com/<owner>/<repo>[.git]
-// URL, or when commit is empty -- both of which shouldn't happen for a
-// finding produced by this file's git-history scan against GitHub-hosted
-// repos, but a missing link is a much better failure mode here than a
-// wrong one.
+// commitAndFileURLs builds a web link for browsing straight to a finding,
+// given the repo's clone URL plus the finding's commit/file/line range --
+// GitHub and Gitea/Forgejo both understood, since this package is a
+// collection-layer source shared by every scm.Client provider, not just
+// GitHub (see CLAUDE.md's "Architecture" section). Returns empty strings
+// (rather than a guessed or broken link) when cloneURL isn't a
+// recognizable https://<host>/<owner>/<repo>[.git] URL, or when commit is
+// empty -- neither of which should happen for a finding produced by this
+// file's git-history scan, but a missing link is a much better failure
+// mode here than a wrong one.
 func commitAndFileURLs(cloneURL, commit, file string, startLine, endLine int) (commitURL, fileURL string) {
-	owner, repo, ok := githubOwnerRepo(cloneURL)
+	host, owner, repo, ok := hostOwnerRepo(cloneURL)
 	if !ok || commit == "" {
 		return "", ""
 	}
 
-	commitURL = fmt.Sprintf("https://github.com/%s/%s/commit/%s", owner, repo, commit)
+	base := fmt.Sprintf("https://%s/%s/%s", host, owner, repo)
+	commitURL = fmt.Sprintf("%s/commit/%s", base, commit)
 	if file == "" {
 		return commitURL, ""
 	}
@@ -127,32 +131,41 @@ func commitAndFileURLs(cloneURL, commit, file string, startLine, endLine int) (c
 	if endLine > startLine {
 		anchor = fmt.Sprintf("#L%d-L%d", startLine, endLine)
 	}
-	fileURL = fmt.Sprintf("https://github.com/%s/%s/blob/%s/%s%s", owner, repo, commit, escapeGitHubPath(file), anchor)
+
+	// GitHub's file-at-commit path is ".../blob/<commit>/<path>";
+	// Gitea/Forgejo's is ".../src/commit/<commit>/<path>" -- same
+	// github.com-vs-everything-else split used throughout this tool (see
+	// cmd/tenken-cli/orgurl.go's parseOrgURL) to infer which of the two a
+	// host is.
+	filePrefix := "src/commit/" + commit
+	if host == "github.com" {
+		filePrefix = "blob/" + commit
+	}
+	fileURL = fmt.Sprintf("%s/%s/%s%s", base, filePrefix, escapeURLPath(file), anchor)
 	return commitURL, fileURL
 }
 
-// githubOwnerRepo extracts "<owner>, <repo>" from an https://github.com
-// clone URL (e.g. "https://github.com/acme/api.git"). ok is false for
-// anything else -- a different git host, or a URL shape this doesn't
-// recognize -- so the caller can skip link generation rather than build
-// one from a guess.
-func githubOwnerRepo(cloneURL string) (owner, repo string, ok bool) {
+// hostOwnerRepo extracts "<host>, <owner>, <repo>" from an
+// https://<host>/<owner>/<repo>[.git] clone URL. ok is false for any URL
+// shape this doesn't recognize, so the caller can skip link generation
+// rather than build one from a guess.
+func hostOwnerRepo(cloneURL string) (host, owner, repo string, ok bool) {
 	u, err := url.Parse(cloneURL)
-	if err != nil || u.Host != "github.com" {
-		return "", "", false
+	if err != nil || u.Host == "" {
+		return "", "", "", false
 	}
 
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", false
+		return "", "", "", false
 	}
-	return parts[0], strings.TrimSuffix(parts[1], ".git"), true
+	return u.Host, parts[0], strings.TrimSuffix(parts[1], ".git"), true
 }
 
-// escapeGitHubPath percent-encodes each segment of a repo-relative file
-// path for use in a GitHub blob URL, without encoding the "/" separators
-// themselves.
-func escapeGitHubPath(file string) string {
+// escapeURLPath percent-encodes each segment of a repo-relative file path
+// for use in a commit-scoped file URL, without encoding the "/"
+// separators themselves.
+func escapeURLPath(file string) string {
 	segments := strings.Split(file, "/")
 	for i, seg := range segments {
 		segments[i] = url.PathEscape(seg)

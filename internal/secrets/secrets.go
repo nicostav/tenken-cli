@@ -47,11 +47,12 @@ type Finding struct {
 	Match  string
 	Secret string
 
-	// CommitURL and FileURL are GitHub web links for browsing straight to
-	// this finding -- the commit, and the file at that commit with the
-	// matched lines anchored. Empty when the clone URL isn't a
-	// recognizable https://github.com/<owner>/<repo> URL (e.g. some other
-	// git host), since a link can't be built in that case.
+	// CommitURL and FileURL are web links for browsing straight to this
+	// finding -- the commit, and the file at that commit with the
+	// matched lines anchored. Both GitHub and Gitea/Forgejo clone URLs
+	// are understood -- see commitAndFileURLs in scan.go. Empty when the
+	// clone URL isn't a recognizable https://<host>/<owner>/<repo> URL,
+	// since a link can't be built in that case.
 	CommitURL string
 	FileURL   string
 }
