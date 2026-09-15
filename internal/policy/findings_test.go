@@ -3,39 +3,45 @@ package policy
 import (
 	"testing"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 func TestEvaluateOrgActionsPermissions(t *testing.T) {
 	tests := []struct {
 		name      string
-		collected *ghinternal.OrgActionsPermissions
+		collected *scm.OrgActionsPermissions
 		policy    Policy
 		want      Status
 	}{
 		{
 			name:      "compliant",
-			collected: &ghinternal.OrgActionsPermissions{AllowedActions: "selected"},
+			collected: &scm.OrgActionsPermissions{AllowedActions: "selected"},
 			policy:    Policy{Org: OrgPolicy{AllowedActions: "selected"}},
 			want:      StatusPass,
 		},
 		{
 			name:      "non-compliant",
-			collected: &ghinternal.OrgActionsPermissions{AllowedActions: "all"},
+			collected: &scm.OrgActionsPermissions{AllowedActions: "all"},
 			policy:    Policy{Org: OrgPolicy{AllowedActions: "selected"}},
 			want:      StatusFail,
 		},
 		{
 			name:      "403 is reported unknown, never coerced to pass or fail",
-			collected: &ghinternal.OrgActionsPermissions{Unknown: true},
+			collected: &scm.OrgActionsPermissions{Unknown: true},
 			policy:    Policy{Org: OrgPolicy{AllowedActions: "selected"}},
 			want:      StatusUnknown,
 		},
 		{
 			name:      "unknown takes precedence even if zero-value fields would otherwise match",
-			collected: &ghinternal.OrgActionsPermissions{Unknown: true, AllowedActions: ""},
+			collected: &scm.OrgActionsPermissions{Unknown: true, AllowedActions: ""},
 			policy:    Policy{Org: OrgPolicy{AllowedActions: ""}},
 			want:      StatusUnknown,
+		},
+		{
+			name:      "not applicable on a provider with no org-wide Actions policy is never coerced to unknown or pass/fail",
+			collected: &scm.OrgActionsPermissions{NotApplicable: true},
+			policy:    Policy{Org: OrgPolicy{AllowedActions: "selected"}},
+			want:      StatusNotApplicable,
 		},
 	}
 

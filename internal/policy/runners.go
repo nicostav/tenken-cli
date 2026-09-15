@@ -3,7 +3,7 @@ package policy
 import (
 	"fmt"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateRunners checks each of an org's collected self-hosted runners
@@ -14,7 +14,7 @@ import (
 // is not evaluated here -- it needs cross-referencing each runner group's
 // repository access against repo visibility, which this collection layer
 // doesn't resolve yet (see example-policy.yml's runners comments).
-func EvaluateRunners(collected *ghinternal.RunnerList, p Policy) []Finding {
+func EvaluateRunners(collected *scm.RunnerList, p Policy) []Finding {
 	if collected.Unknown {
 		return []Finding{{
 			Check:  "runners.require_ephemeral",

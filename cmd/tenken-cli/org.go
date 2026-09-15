@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"os"
 
-	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // collectOrgReport runs every org-level check against org and evaluates
 // the results against pol. This is wiring only -- see CLAUDE.md's
-// "Architecture" section -- the actual API calls live in ghclient and the
-// actual pass/fail logic lives in policy.
-func collectOrgReport(ctx context.Context, client *ghclient.Client, org string, pol policy.Policy) (report.OrgReport, error) {
+// "Architecture" section -- the actual API calls live in the scm.Client
+// implementation and the actual pass/fail logic lives in policy.
+func collectOrgReport(ctx context.Context, client scm.Client, org string, pol policy.Policy) (report.OrgReport, error) {
 	fmt.Fprintln(os.Stderr, "checking org-level settings...")
 
 	perms, err := client.GetOrgActionsPermissions(ctx, org)

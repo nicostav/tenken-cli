@@ -18,6 +18,20 @@
 #                  confirmed while drafting this file. Verify against the
 #                  GitHub REST API docs before implementing.
 #
+# GITEA/FORGEJO NOTE: every "STATUS: IMPLEMENTED" key below still applies
+# when auditing a Gitea/Forgejo org via --org-url, EXCEPT the ones with no
+# equivalent setting on that platform at all: org.allowed_actions,
+# org.default_repository_permission, org.require_two_factor_authentication,
+# org.outside_collaborators_max, repo.allow_forking,
+# workflows.default_permissions, security_features.*, and the whole
+# environments block. Those report "not_applicable" in the JSON output
+# rather than a pass/fail or "unknown" -- see README.md's "Providers"
+# section for why that's a third, distinct outcome. branch_protection is
+# checked on Gitea/Forgejo too, but require_code_owner_reviews,
+# allow_force_pushes, and allow_deletions are "not_applicable" there as
+# well, since that platform's branch protection model has no matching
+# fields -- see internal/gitea's package doc comment.
+#
 # Only "org", "repo", and "actions"/GitHub-settings rows from the checklist
 # are represented here. NOT migrated, because they aren't portable
 # org/repo settings:

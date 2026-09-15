@@ -41,6 +41,7 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 	}
 
 	printf("%s %s\n", c.bold("tenken-cli audit:"), r.RunMetadata.Org)
+	printf("provider: %s\n", r.RunMetadata.Provider)
 	printf("policy: %s\n", r.RunMetadata.PolicyFile)
 	printf("run at: %s\n\n", r.RunMetadata.Timestamp.Format(time.RFC3339))
 
@@ -288,10 +289,10 @@ func (c colorizer) red(s string) string       { return c.wrap("31", s) }
 func (c colorizer) yellow(s string) string    { return c.wrap("33", s) }
 func (c colorizer) cyan(s string) string      { return c.wrap("36", s) }
 
-// badgeWidth is len("[UNKNOWN]"), the longest badge -- padding goes after
-// the closing bracket so it stays tight around the word, e.g. "[PASS]   "
-// rather than "[PASS   ]".
-const badgeWidth = 9
+// badgeWidth is len("[NOT_APPLICABLE]"), the longest badge -- padding goes
+// after the closing bracket so it stays tight around the word, e.g.
+// "[PASS]           " rather than "[PASS           ]".
+const badgeWidth = 16
 
 func (c colorizer) badge(status policy.Status) string {
 	label := fmt.Sprintf("%-*s", badgeWidth, "["+strings.ToUpper(string(status))+"]")
@@ -302,6 +303,8 @@ func (c colorizer) badge(status policy.Status) string {
 		return c.wrap("31", label) // red
 	case policy.StatusUnknown:
 		return c.wrap("33", label) // yellow
+	case policy.StatusNotApplicable:
+		return c.wrap("2", label) // dim -- neither good nor bad news
 	default:
 		return label
 	}

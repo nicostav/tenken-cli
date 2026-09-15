@@ -3,15 +3,15 @@ package policy
 import (
 	"testing"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 func TestEvaluateRepoSettings(t *testing.T) {
 	pol := Policy{Repo: RepoPolicy{AllowForking: false, RequireCodeownersFile: true}}
 
 	t.Run("compliant", func(t *testing.T) {
-		repo := ghinternal.Repo{AllowForking: false}
-		findings := EvaluateRepoSettings(repo, &ghinternal.CodeownersCheck{Exists: true}, pol)
+		repo := scm.Repo{AllowForking: false, AllowForkingKnown: true}
+		findings := EvaluateRepoSettings(repo, &scm.CodeownersCheck{Exists: true}, pol)
 		for _, f := range findings {
 			if f.Status != StatusPass {
 				t.Errorf("check %s: status = %q, want pass", f.Check, f.Status)
@@ -20,8 +20,8 @@ func TestEvaluateRepoSettings(t *testing.T) {
 	})
 
 	t.Run("forking allowed against a policy that disallows it fails only that check", func(t *testing.T) {
-		repo := ghinternal.Repo{AllowForking: true}
-		findings := EvaluateRepoSettings(repo, &ghinternal.CodeownersCheck{Exists: true}, pol)
+		repo := scm.Repo{AllowForking: true, AllowForkingKnown: true}
+		findings := EvaluateRepoSettings(repo, &scm.CodeownersCheck{Exists: true}, pol)
 		for _, f := range findings {
 			switch f.Check {
 			case "repo.allow_forking":
@@ -37,8 +37,8 @@ func TestEvaluateRepoSettings(t *testing.T) {
 	})
 
 	t.Run("missing codeowners file fails only that check", func(t *testing.T) {
-		repo := ghinternal.Repo{AllowForking: false}
-		findings := EvaluateRepoSettings(repo, &ghinternal.CodeownersCheck{Exists: false}, pol)
+		repo := scm.Repo{AllowForking: false, AllowForkingKnown: true}
+		findings := EvaluateRepoSettings(repo, &scm.CodeownersCheck{Exists: false}, pol)
 		for _, f := range findings {
 			switch f.Check {
 			case "repo.allow_forking":
@@ -54,8 +54,8 @@ func TestEvaluateRepoSettings(t *testing.T) {
 	})
 
 	t.Run("403 on codeowners check is reported unknown, never coerced to pass or fail", func(t *testing.T) {
-		repo := ghinternal.Repo{}
-		findings := EvaluateRepoSettings(repo, &ghinternal.CodeownersCheck{Unknown: true}, pol)
+		repo := scm.Repo{AllowForkingKnown: true}
+		findings := EvaluateRepoSettings(repo, &scm.CodeownersCheck{Unknown: true}, pol)
 		found := false
 		for _, f := range findings {
 			if f.Check == "repo.require_codeowners_file" {
@@ -69,6 +69,23 @@ func TestEvaluateRepoSettings(t *testing.T) {
 			t.Fatal("expected a repo.require_codeowners_file finding")
 		}
 	})
+
+	t.Run("provider with no allow-forking field is reported not applicable, never coerced to pass or fail", func(t *testing.T) {
+		repo := scm.Repo{} // AllowForkingKnown left false
+		findings := EvaluateRepoSettings(repo, &scm.CodeownersCheck{Exists: true}, pol)
+		found := false
+		for _, f := range findings {
+			if f.Check == "repo.allow_forking" {
+				found = true
+				if f.Status != StatusNotApplicable {
+					t.Errorf("status = %q, want not_applicable", f.Status)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("expected a repo.allow_forking finding")
+		}
+	})
 }
 
 func TestEvaluateWorkflowPermissions(t *testing.T) {
@@ -76,12 +93,14 @@ func TestEvaluateWorkflowPermissions(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		collected *ghinternal.WorkflowPermissions
+		collected *scm.WorkflowPermissions
 		want      Status
 	}{
-		{"compliant", &ghinternal.WorkflowPermissions{Default: "read"}, StatusPass},
-		{"non-compliant", &ghinternal.WorkflowPermissions{Default: "write"}, StatusFail},
-		{"403 is reported unknown, never coerced to pass or fail", &ghinternal.WorkflowPermissions{Unknown: true}, StatusUnknown},
+		{"compliant", &scm.WorkflowPermissions{Default: "read"}, StatusPass},
+		{"non-compliant", &scm.WorkflowPermissions{Default: "write"}, StatusFail},
+		{"403 is reported unknown, never coerced to pass or fail", &scm.WorkflowPermissions{Unknown: true}, StatusUnknown},
+		{"not applicable on a provider with no default-permissions setting is never coerced to unknown or pass/fail",
+			&scm.WorkflowPermissions{NotApplicable: true}, StatusNotApplicable},
 	}
 
 	for _, tt := range tests {
@@ -103,7 +122,8 @@ func TestEvaluateSecurityFeatures(t *testing.T) {
 	}}
 
 	t.Run("all enabled passes every check", func(t *testing.T) {
-		repo := ghinternal.Repo{
+		repo := scm.Repo{
+			SecurityFeaturesKnown:              true,
 			SecretScanningStatus:               "enabled",
 			SecretScanningPushProtectionStatus: "enabled",
 			AdvancedSecurityStatus:             "enabled",
@@ -121,11 +141,24 @@ func TestEvaluateSecurityFeatures(t *testing.T) {
 	})
 
 	t.Run("disabled or unreported status fails", func(t *testing.T) {
-		repo := ghinternal.Repo{} // every status field empty, as on a repo without GHAS
+		repo := scm.Repo{SecurityFeaturesKnown: true} // every status field empty, as on a repo without GHAS
 		findings := EvaluateSecurityFeatures(repo, pol)
 		for _, f := range findings {
 			if f.Status != StatusFail {
 				t.Errorf("check %s: status = %q, want fail", f.Check, f.Status)
+			}
+		}
+	})
+
+	t.Run("provider with no built-in security features is reported not applicable, never coerced to pass or fail", func(t *testing.T) {
+		repo := scm.Repo{} // SecurityFeaturesKnown left false
+		findings := EvaluateSecurityFeatures(repo, pol)
+		if len(findings) != 4 {
+			t.Fatalf("got %d findings, want 4", len(findings))
+		}
+		for _, f := range findings {
+			if f.Status != StatusNotApplicable {
+				t.Errorf("check %s: status = %q, want not_applicable", f.Check, f.Status)
 			}
 		}
 	})

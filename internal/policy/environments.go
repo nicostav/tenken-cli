@@ -3,7 +3,7 @@ package policy
 import (
 	"fmt"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateEnvironments checks a collected repo's environments against p,
@@ -11,7 +11,11 @@ import (
 // (CI-CD_Testing_Checklist_v0.53.xlsx, "Deployment Controls & Env
 // Promotion": Manual Production Deployment Approval, Production
 // Environment Protection Rules, Production Deployment Branch Restriction).
-func EvaluateEnvironments(collected *ghinternal.EnvironmentList, p Policy) []Finding {
+func EvaluateEnvironments(collected *scm.EnvironmentList, p Policy) []Finding {
+	if collected.NotApplicable {
+		return []Finding{{Check: "environments", Status: StatusNotApplicable, Detail: collected.NotApplicableReason}}
+	}
+
 	if collected.Unknown {
 		return []Finding{{
 			Check:  "environments",

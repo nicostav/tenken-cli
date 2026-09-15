@@ -18,9 +18,11 @@ import (
 	"golang.org/x/term"
 
 	"git.disroot.org/nicostav/tenken-cli/internal/clone"
+	giteaclient "git.disroot.org/nicostav/tenken-cli/internal/gitea"
 	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 func init() {
@@ -44,7 +46,8 @@ func main() {
 func run() error {
 	startedAt := time.Now().UTC()
 
-	orgFlag := flag.String("org", "", "GitHub organization to audit (required unless run with no args)")
+	orgURLFlag := flag.String("org-url", "", "URL of the organization/owner to audit, e.g. https://github.com/my-org or https://git.example.com/my-org (required unless run with no args)")
+	providerFlag := flag.String("provider", "", "override provider inference from --org-url's host: github or gitea (Forgejo is covered by gitea)")
 	policyFlag := flag.String("policy", "", "path to policy YAML file (required unless run with no args)")
 	flag.Parse()
 
@@ -55,16 +58,17 @@ func run() error {
 
 	interactive := len(os.Args) == 1
 
-	var org, policyPath string
+	var orgURL, policyPath string
+	var providerOverride scm.Provider
 	var pol policy.Policy
 	var err error
 	if interactive {
 		// No args at all: drop into the interactive menu instead of
-		// requiring flags. This first covers just --org/--policy;
+		// requiring flags. This first covers just --org-url/--policy;
 		// secret_scanning/pipeline_scanning are asked about further down,
 		// once a token and the org's live repo list are available -- see
 		// runOrgAndPolicyMenu's doc comment for why.
-		org, policyPath, pol, err = runOrgAndPolicyMenu()
+		orgURL, policyPath, pol, err = runOrgAndPolicyMenu()
 		if err != nil {
 			return err
 		}
@@ -84,11 +88,18 @@ func run() error {
 			}
 		}
 	} else {
-		if *orgFlag == "" || *policyFlag == "" {
+		if *orgURLFlag == "" || *policyFlag == "" {
 			flag.Usage()
-			return fmt.Errorf("--org and --policy are required")
+			return fmt.Errorf("--org-url and --policy are required")
 		}
-		org, policyPath = *orgFlag, *policyFlag
+		orgURL, policyPath = *orgURLFlag, *policyFlag
+
+		switch scm.Provider(*providerFlag) {
+		case "", scm.ProviderGitHub, scm.ProviderGitea:
+			providerOverride = scm.Provider(*providerFlag)
+		default:
+			return fmt.Errorf("--provider must be %q or %q, got %q", scm.ProviderGitHub, scm.ProviderGitea, *providerFlag)
+		}
 
 		pol, err = policy.Load(policyPath)
 		if err != nil {
@@ -111,14 +122,14 @@ func run() error {
 		}
 	}
 
-	token, err := readToken()
+	parsed, err := parseOrgURL(orgURL, providerOverride)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid org URL: %w", err)
 	}
 
-	client, err := ghclient.NewClient(token)
+	token, err := readToken(parsed.Provider)
 	if err != nil {
-		return fmt.Errorf("build github client: %w", err)
+		return err
 	}
 
 	// Cancelling ctx on SIGINT/SIGTERM (instead of a bespoke signal
@@ -128,8 +139,35 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if exp, err := client.TokenExpiration(ctx); err != nil {
+	var client scm.Client
+	switch parsed.Provider {
+	case scm.ProviderGitHub:
+		client, err = ghclient.NewClient(token)
+	case scm.ProviderGitea:
+		client, err = giteaclient.NewClient(parsed.APIBaseURL, token)
+	default:
+		return fmt.Errorf("unsupported provider %q (want %q or %q)", parsed.Provider, scm.ProviderGitHub, scm.ProviderGitea)
+	}
+	if err != nil {
+		return fmt.Errorf("build %s client: %w", parsed.Provider, err)
+	}
+
+	// A host that isn't github.com is assumed to be Gitea/Forgejo -- see
+	// parseOrgURL's doc comment on why that inference can be wrong (e.g.
+	// GitHub Enterprise Server, which this tool doesn't support). Confirm
+	// it here, before anything else touches the API, so a wrong guess
+	// fails fast with a clear message instead of a confusing per-check
+	// error deep into the audit.
+	if v, ok := client.(scm.Validator); ok {
+		if err := v.Validate(ctx); err != nil {
+			return fmt.Errorf("could not confirm %s as the provider for %s: %w (pass --provider to override the inferred provider)", parsed.Provider, orgURL, err)
+		}
+	}
+
+	if exp, checkable, err := client.TokenExpiration(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not check token expiration:", err)
+	} else if !checkable {
+		fmt.Fprintln(os.Stderr, "note: this provider does not expose token expiration via its API; verify it manually")
 	} else if exp == "" {
 		fmt.Fprintln(os.Stderr, "warning: token has no expiration set")
 	}
@@ -139,7 +177,7 @@ func run() error {
 	// real, currently-existing repo names for their "which repos" question
 	// instead of requiring them typed from memory, and the same list is
 	// then reused by collectRepoReports so the org isn't listed twice.
-	active, err := listActiveRepos(ctx, client, org)
+	active, err := listActiveRepos(ctx, client, parsed.OrgName)
 	if err != nil {
 		return err
 	}
@@ -182,12 +220,12 @@ func run() error {
 		}()
 	}
 
-	orgReport, err := collectOrgReport(ctx, client, org, pol)
+	orgReport, err := collectOrgReport(ctx, client, parsed.OrgName, pol)
 	if err != nil {
 		return err
 	}
 
-	repoReports, err := collectRepoReports(ctx, client, org, token, ws, pol, active, color)
+	repoReports, err := collectRepoReports(ctx, client, parsed.OrgName, token, ws, pol, active, color)
 	if err != nil {
 		return err
 	}
@@ -195,7 +233,9 @@ func run() error {
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
 			Timestamp:        startedAt,
-			Org:              org,
+			Org:              parsed.OrgName,
+			OrgURL:           orgURL,
+			Provider:         parsed.Provider,
 			PolicyFile:       policyPath,
 			SecretScanning:   pol.SecretScanning,
 			PipelineScanning: pol.PipelineScanning,
@@ -219,16 +259,21 @@ func colorEnabled() bool {
 	return os.Getenv("NO_COLOR") == "" && term.IsTerminal(int(os.Stderr.Fd()))
 }
 
-// readToken returns GITHUB_TOKEN if set (a fallback for future CI use), or
-// otherwise prompts for a PAT via masked stdin -- the primary auth path.
-// The token is never written to disk, logged, or included in error
-// messages. See CLAUDE.md's "Auth" section.
-func readToken() (string, error) {
-	if tok := os.Getenv("GITHUB_TOKEN"); tok != "" {
+// readToken returns provider's token env var if set (a fallback for
+// future CI use), or otherwise prompts for a PAT via masked stdin -- the
+// primary auth path. The token is never written to disk, logged, or
+// included in error messages. See CLAUDE.md's "Auth" section.
+func readToken(provider scm.Provider) (string, error) {
+	envVar, prompt := "GITHUB_TOKEN", "GitHub token: "
+	if provider == scm.ProviderGitea {
+		envVar, prompt = "GITEA_TOKEN", "Gitea/Forgejo token: "
+	}
+
+	if tok := os.Getenv(envVar); tok != "" {
 		return tok, nil
 	}
 
-	fmt.Fprint(os.Stderr, "GitHub token: ")
+	fmt.Fprint(os.Stderr, prompt)
 	tokBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {

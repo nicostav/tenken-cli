@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 func TestSelectBranches(t *testing.T) {
@@ -61,7 +61,7 @@ func TestEvaluateBranchProtection(t *testing.T) {
 		RequireSignedCommits:         true,
 	}}
 
-	compliant := &ghinternal.BranchProtection{
+	compliant := &scm.BranchProtection{
 		Branch:                       "main",
 		Protected:                    true,
 		RequirePullRequest:           true,
@@ -87,14 +87,14 @@ func TestEvaluateBranchProtection(t *testing.T) {
 	})
 
 	t.Run("403 is reported unknown, never coerced to pass or fail", func(t *testing.T) {
-		findings := EvaluateBranchProtection(&ghinternal.BranchProtection{Branch: "main", Unknown: true}, fullPolicy)
+		findings := EvaluateBranchProtection(&scm.BranchProtection{Branch: "main", Unknown: true}, fullPolicy)
 		if len(findings) != 1 || findings[0].Status != StatusUnknown {
 			t.Fatalf("got %+v, want a single StatusUnknown finding", findings)
 		}
 	})
 
 	t.Run("unprotected branch only fails the required check, not the settings below it", func(t *testing.T) {
-		findings := EvaluateBranchProtection(&ghinternal.BranchProtection{Branch: "main", Protected: false}, fullPolicy)
+		findings := EvaluateBranchProtection(&scm.BranchProtection{Branch: "main", Protected: false}, fullPolicy)
 		if len(findings) != 1 {
 			t.Fatalf("got %d findings, want exactly 1 (branch_protection.required): %+v", len(findings), findings)
 		}
@@ -156,6 +156,30 @@ func TestEvaluateBranchProtection(t *testing.T) {
 				"branch_protection.require_code_owner_reviews":
 				t.Errorf("did not expect check %s to be evaluated when require_pull_request policy is false", f.Check)
 			}
+		}
+	})
+
+	t.Run("checks the provider's API has no field for are reported not applicable, never coerced to pass or fail", func(t *testing.T) {
+		limited := *compliant
+		limited.UnsupportedChecks = []string{"allow_force_pushes", "allow_deletions"}
+		findings := EvaluateBranchProtection(&limited, fullPolicy)
+
+		checked := map[string]bool{}
+		for _, f := range findings {
+			checked[f.Check] = true
+			switch f.Check {
+			case "branch_protection.allow_force_pushes", "branch_protection.allow_deletions":
+				if f.Status != StatusNotApplicable {
+					t.Errorf("check %s: status = %q, want not_applicable", f.Check, f.Status)
+				}
+			default:
+				if f.Status != StatusPass {
+					t.Errorf("check %s: status = %q, want pass", f.Check, f.Status)
+				}
+			}
+		}
+		if !checked["branch_protection.allow_force_pushes"] || !checked["branch_protection.allow_deletions"] {
+			t.Fatalf("got %+v, want findings for both unsupported checks", findings)
 		}
 	})
 }

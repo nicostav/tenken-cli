@@ -3,14 +3,21 @@ package policy
 import (
 	"fmt"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateOrgSettings checks a collected org's member/repo permission
 // settings against p, returning one Finding per checklist item
 // (CI-CD_Testing_Checklist_v0.53.xlsx, "Access Control": Least-Privilege
 // Organization Role Assignment -- base permission and 2FA halves).
-func EvaluateOrgSettings(collected *ghinternal.OrgSettings, p Policy) []Finding {
+func EvaluateOrgSettings(collected *scm.OrgSettings, p Policy) []Finding {
+	if collected.NotApplicable {
+		return []Finding{
+			{Check: "org.default_repository_permission", Status: StatusNotApplicable, Detail: collected.NotApplicableReason},
+			{Check: "org.require_two_factor_authentication", Status: StatusNotApplicable, Detail: collected.NotApplicableReason},
+		}
+	}
+
 	if collected.Unknown {
 		return []Finding{{
 			Check:  "org.default_repository_permission",
@@ -47,8 +54,12 @@ func EvaluateOrgSettings(collected *ghinternal.OrgSettings, p Policy) []Finding 
 // p.Org.OutsideCollaboratorsMax is unset -- the count is reported in the
 // org report's raw collected data either way, but with no configured
 // threshold there is nothing to evaluate pass/fail.
-func EvaluateOutsideCollaborators(collected *ghinternal.OutsideCollaborators, p Policy) []Finding {
+func EvaluateOutsideCollaborators(collected *scm.OutsideCollaborators, p Policy) []Finding {
 	const check = "org.outside_collaborators_max"
+
+	if collected.NotApplicable {
+		return []Finding{{Check: check, Status: StatusNotApplicable, Detail: collected.NotApplicableReason}}
+	}
 
 	if collected.Unknown {
 		return []Finding{{

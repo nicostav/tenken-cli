@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 func TestEvaluateEnvironments(t *testing.T) {
@@ -15,7 +15,7 @@ func TestEvaluateEnvironments(t *testing.T) {
 	}}
 
 	t.Run("non-production environments are ignored", func(t *testing.T) {
-		collected := &ghinternal.EnvironmentList{Environments: []ghinternal.Environment{
+		collected := &scm.EnvironmentList{Environments: []scm.Environment{
 			{Name: "staging", RequiredReviewerCount: 0, RequireBranchPolicy: false},
 		}}
 		findings := EvaluateEnvironments(collected, pol)
@@ -25,7 +25,7 @@ func TestEvaluateEnvironments(t *testing.T) {
 	})
 
 	t.Run("compliant production environment passes", func(t *testing.T) {
-		collected := &ghinternal.EnvironmentList{Environments: []ghinternal.Environment{
+		collected := &scm.EnvironmentList{Environments: []scm.Environment{
 			{Name: "production", RequiredReviewerCount: 2, RequireBranchPolicy: true},
 		}}
 		findings := EvaluateEnvironments(collected, pol)
@@ -43,7 +43,7 @@ func TestEvaluateEnvironments(t *testing.T) {
 	})
 
 	t.Run("reviewer count below minimum fails only that check", func(t *testing.T) {
-		collected := &ghinternal.EnvironmentList{Environments: []ghinternal.Environment{
+		collected := &scm.EnvironmentList{Environments: []scm.Environment{
 			{Name: "production", RequiredReviewerCount: 1, RequireBranchPolicy: true},
 		}}
 		findings := EvaluateEnvironments(collected, pol)
@@ -62,9 +62,16 @@ func TestEvaluateEnvironments(t *testing.T) {
 	})
 
 	t.Run("403 is reported unknown, never coerced to pass or fail", func(t *testing.T) {
-		findings := EvaluateEnvironments(&ghinternal.EnvironmentList{Unknown: true}, pol)
+		findings := EvaluateEnvironments(&scm.EnvironmentList{Unknown: true}, pol)
 		if len(findings) != 1 || findings[0].Status != StatusUnknown {
 			t.Fatalf("got %+v, want a single StatusUnknown finding", findings)
+		}
+	})
+
+	t.Run("not applicable on a provider with no environments concept is never coerced to unknown or pass/fail", func(t *testing.T) {
+		findings := EvaluateEnvironments(&scm.EnvironmentList{NotApplicable: true, NotApplicableReason: "no such concept"}, pol)
+		if len(findings) != 1 || findings[0].Status != StatusNotApplicable {
+			t.Fatalf("got %+v, want a single StatusNotApplicable finding", findings)
 		}
 	})
 }

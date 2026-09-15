@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateSecretNames checks a collected repo's Actions secret/variable
@@ -12,7 +12,7 @@ import (
 // (CI-CD_Testing_Checklist_v0.53.xlsx, "Secrets & Credentials": Verbose
 // Logging Disabled in Production). Returns one Finding per configured
 // disallowed name.
-func EvaluateSecretNames(collected *ghinternal.SecretNames, p Policy) []Finding {
+func EvaluateSecretNames(collected *scm.SecretNames, p Policy) []Finding {
 	const check = "secrets.disallow_debug_variables"
 
 	if collected.Unknown {

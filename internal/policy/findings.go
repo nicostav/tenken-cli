@@ -3,8 +3,8 @@ package policy
 import (
 	"fmt"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
@@ -22,6 +22,13 @@ const (
 	// collapse into StatusPass or StatusFail: "couldn't verify" and
 	// "verified non-compliant" are different findings for an audit.
 	StatusUnknown Status = "unknown"
+	// StatusNotApplicable means the provider being audited has no such
+	// setting at all (e.g. Forgejo has no deployment-environments
+	// concept) -- the check was never asked, as opposed to StatusUnknown
+	// (asked and refused) or a genuine pass/fail. See scm's package doc
+	// comment. This must never collapse into StatusUnknown or a
+	// pass/fail either, for the same audit-accuracy reason.
+	StatusNotApplicable Status = "not_applicable"
 )
 
 // Finding is one policy check's result.
@@ -54,8 +61,12 @@ type Finding struct {
 
 // EvaluateOrgActionsPermissions checks a collected org Actions permissions
 // policy against the configured requirement.
-func EvaluateOrgActionsPermissions(collected *ghinternal.OrgActionsPermissions, p Policy) Finding {
+func EvaluateOrgActionsPermissions(collected *scm.OrgActionsPermissions, p Policy) Finding {
 	const check = "org_actions_permissions"
+
+	if collected.NotApplicable {
+		return Finding{Check: check, Status: StatusNotApplicable, Detail: collected.NotApplicableReason}
+	}
 
 	if collected.Unknown {
 		return Finding{

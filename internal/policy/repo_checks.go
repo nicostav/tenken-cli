@@ -3,23 +3,33 @@ package policy
 import (
 	"fmt"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateRepoSettings checks a collected repo's forking setting and
 // CODEOWNERS presence against p (CI-CD_Testing_Checklist_v0.53.xlsx,
 // "Source Code & Repo Config": Private Repository Forking is Restricted,
 // CODEOWNERS Coverage).
-func EvaluateRepoSettings(repo ghinternal.Repo, codeowners *ghinternal.CodeownersCheck, p Policy) []Finding {
+func EvaluateRepoSettings(repo scm.Repo, codeowners *scm.CodeownersCheck, p Policy) []Finding {
 	var findings []Finding
 
-	forkStatus := StatusPass
-	forkDetail := ""
-	if repo.AllowForking != p.Repo.AllowForking {
-		forkStatus = StatusFail
-		forkDetail = fmt.Sprintf("allow_forking=%v, policy requires %v", repo.AllowForking, p.Repo.AllowForking)
+	const forkCheck = "repo.allow_forking"
+	switch {
+	case !repo.AllowForkingKnown:
+		findings = append(findings, Finding{
+			Check:  forkCheck,
+			Status: StatusNotApplicable,
+			Detail: "this provider's repo listing does not report whether forking is allowed",
+		})
+	case repo.AllowForking != p.Repo.AllowForking:
+		findings = append(findings, Finding{
+			Check:  forkCheck,
+			Status: StatusFail,
+			Detail: fmt.Sprintf("allow_forking=%v, policy requires %v", repo.AllowForking, p.Repo.AllowForking),
+		})
+	default:
+		findings = append(findings, Finding{Check: forkCheck, Status: StatusPass})
 	}
-	findings = append(findings, Finding{Check: "repo.allow_forking", Status: forkStatus, Detail: forkDetail})
 
 	const codeownersCheck = "repo.require_codeowners_file"
 	switch {
@@ -45,8 +55,12 @@ func EvaluateRepoSettings(repo ghinternal.Repo, codeowners *ghinternal.Codeowner
 // EvaluateWorkflowPermissions checks a collected repo's default Actions
 // workflow token permissions against p (CI-CD_Testing_Checklist_v0.53.xlsx,
 // "Pipeline Config": Minimal Pipeline Permissions).
-func EvaluateWorkflowPermissions(collected *ghinternal.WorkflowPermissions, p Policy) Finding {
+func EvaluateWorkflowPermissions(collected *scm.WorkflowPermissions, p Policy) Finding {
 	const check = "workflows.default_permissions"
+
+	if collected.NotApplicable {
+		return Finding{Check: check, Status: StatusNotApplicable, Detail: collected.NotApplicableReason}
+	}
 
 	if collected.Unknown {
 		return Finding{
@@ -72,10 +86,17 @@ func EvaluateWorkflowPermissions(collected *ghinternal.WorkflowPermissions, p Po
 // Automated SAST on Pull Requests, Dependency & SCA Scanning, Pipeline
 // Secrets Scanning; these are proxies -- see example-policy.yml's
 // security_features comments for what each does and doesn't verify).
-func EvaluateSecurityFeatures(repo ghinternal.Repo, p Policy) []Finding {
+func EvaluateSecurityFeatures(repo scm.Repo, p Policy) []Finding {
 	const enabled = "enabled"
 
 	check := func(name string, status string, required bool) Finding {
+		if !repo.SecurityFeaturesKnown {
+			return Finding{
+				Check:  name,
+				Status: StatusNotApplicable,
+				Detail: "this provider has no equivalent built-in security/analysis feature",
+			}
+		}
 		got := status == enabled
 		if got == required {
 			return Finding{Check: name, Status: StatusPass}

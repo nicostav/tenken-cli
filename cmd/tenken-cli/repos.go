@@ -9,10 +9,10 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"git.disroot.org/nicostav/tenken-cli/internal/clone"
-	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
 	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
 	"git.disroot.org/nicostav/tenken-cli/internal/policy"
 	"git.disroot.org/nicostav/tenken-cli/internal/report"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
@@ -67,7 +67,7 @@ func cloneScanLabel(needsSecrets, needsPipelines bool) string {
 // per-repo audit loop -- so the same list backs both the interactive
 // "which repos should be scanned for secrets" picker in menu.go and
 // collectRepoReports below, instead of listing the org twice.
-func listActiveRepos(ctx context.Context, client *ghclient.Client, org string) ([]ghclient.Repo, error) {
+func listActiveRepos(ctx context.Context, client scm.Client, org string) ([]scm.Repo, error) {
 	fmt.Fprintln(os.Stderr, "listing repos...")
 
 	all, err := client.ListRepos(ctx, org)
@@ -75,7 +75,7 @@ func listActiveRepos(ctx context.Context, client *ghclient.Client, org string) (
 		return nil, fmt.Errorf("list repos: %w", err)
 	}
 
-	active := make([]ghclient.Repo, 0, len(all))
+	active := make([]scm.Repo, 0, len(all))
 	for _, repo := range all {
 		if !repo.Archived {
 			active = append(active, repo)
@@ -86,17 +86,17 @@ func listActiveRepos(ctx context.Context, client *ghclient.Client, org string) (
 
 // collectRepoReports runs every per-repo check against each repo in active
 // and evaluates the results against pol. This is wiring only -- see
-// CLAUDE.md's "Architecture" section -- the actual API calls live in
-// ghclient and the actual pass/fail logic lives in policy. active is
-// expected to already be filtered to non-archived repos -- see
-// listActiveRepos, called once in main.go before this.
+// CLAUDE.md's "Architecture" section -- the actual API calls live in the
+// scm.Client implementation and the actual pass/fail logic lives in
+// policy. active is expected to already be filtered to non-archived
+// repos -- see listActiveRepos, called once in main.go before this.
 //
 // Each repo does several sequential API calls (branches, protection,
 // codeowners, workflow permissions, environments, secrets), which can take
 // a while on a large org -- a progress line per repo on stderr is the only
 // signal the run hasn't hung, since nothing else prints until the whole
 // audit finishes.
-func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token string, ws *clone.Workspace, pol policy.Policy, active []ghclient.Repo, color bool) ([]report.RepoReport, error) {
+func collectRepoReports(ctx context.Context, client scm.Client, org, token string, ws *clone.Workspace, pol policy.Policy, active []scm.Repo, color bool) ([]report.RepoReport, error) {
 	reports := make([]report.RepoReport, 0, len(active))
 	for i, repo := range active {
 		fmt.Fprintf(os.Stderr, "[%d/%d] checking %s...\n", i+1, len(active), repo.Name)
@@ -115,7 +115,7 @@ func collectRepoReports(ctx context.Context, client *ghclient.Client, org, token
 // rather than aborting -- see CLAUDE.md's "Auth" section -- so a scope gap
 // on one check (e.g. missing Contents:Read for branch listing) doesn't
 // prevent the rest of this repo's checks from running.
-func collectRepoReport(ctx context.Context, client *ghclient.Client, org string, repo ghclient.Repo, token string, ws *clone.Workspace, pol policy.Policy, color bool) (report.RepoReport, error) {
+func collectRepoReport(ctx context.Context, client scm.Client, org string, repo scm.Repo, token string, ws *clone.Workspace, pol policy.Policy, color bool) (report.RepoReport, error) {
 	rr := report.RepoReport{Name: repo.Name, Settings: repo}
 
 	branchList, err := client.ListBranches(ctx, org, repo.Name)

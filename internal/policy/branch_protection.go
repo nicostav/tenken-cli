@@ -3,8 +3,9 @@ package policy
 import (
 	"fmt"
 	"path"
+	"slices"
 
-	ghinternal "git.disroot.org/nicostav/tenken-cli/internal/github"
+	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
 // SelectBranches returns the subset of names matching any of p's
@@ -32,7 +33,7 @@ func SelectBranches(names []string, p Policy) []string {
 // Enforcement, Force Push Prevention, Protected Branch Deletion
 // Restricted, Signed Commit Enforcement; plus "Pipeline Config Changes
 // are Reviewed" via require_code_owner_reviews).
-func EvaluateBranchProtection(collected *ghinternal.BranchProtection, p Policy) []Finding {
+func EvaluateBranchProtection(collected *scm.BranchProtection, p Policy) []Finding {
 	if collected.Unknown {
 		return []Finding{{
 			Check:  "branch_protection",
@@ -44,7 +45,17 @@ func EvaluateBranchProtection(collected *ghinternal.BranchProtection, p Policy) 
 
 	bp := p.BranchProtection
 	var findings []Finding
-	add := func(check string, pass bool, detail string) {
+	// add skips straight to a not_applicable Finding, without running
+	// pass/detail at all, for any check named in collected.UnsupportedChecks
+	// -- see scm.BranchProtection's doc comment. checkSuffix is the part
+	// after "branch_protection." (e.g. "allow_force_pushes"), matching how
+	// UnsupportedChecks names them.
+	add := func(checkSuffix string, pass bool, detail string) {
+		check := "branch_protection." + checkSuffix
+		if slices.Contains(collected.UnsupportedChecks, checkSuffix) {
+			findings = append(findings, Finding{Check: check, Target: collected.Branch, Status: StatusNotApplicable})
+			return
+		}
 		status := StatusPass
 		if !pass {
 			status = StatusFail
@@ -54,7 +65,7 @@ func EvaluateBranchProtection(collected *ghinternal.BranchProtection, p Policy) 
 		findings = append(findings, Finding{Check: check, Target: collected.Branch, Status: status, Detail: detail})
 	}
 
-	add("branch_protection.required", collected.Protected == bp.Required,
+	add("required", collected.Protected == bp.Required,
 		fmt.Sprintf("protected=%v, policy requires %v", collected.Protected, bp.Required))
 
 	// The remaining settings only exist once protection is actually
@@ -65,30 +76,30 @@ func EvaluateBranchProtection(collected *ghinternal.BranchProtection, p Policy) 
 		return findings
 	}
 
-	add("branch_protection.require_pull_request", collected.RequirePullRequest == bp.RequirePullRequest,
+	add("require_pull_request", collected.RequirePullRequest == bp.RequirePullRequest,
 		fmt.Sprintf("require_pull_request=%v, policy requires %v", collected.RequirePullRequest, bp.RequirePullRequest))
 
 	if bp.RequirePullRequest {
-		add("branch_protection.required_approving_review_count", collected.RequiredApprovingReviewCount >= bp.RequiredApprovingReviewCount,
+		add("required_approving_review_count", collected.RequiredApprovingReviewCount >= bp.RequiredApprovingReviewCount,
 			fmt.Sprintf("required_approving_review_count=%d, policy requires >= %d", collected.RequiredApprovingReviewCount, bp.RequiredApprovingReviewCount))
 
-		add("branch_protection.dismiss_stale_reviews", collected.DismissStaleReviews == bp.DismissStaleReviews,
+		add("dismiss_stale_reviews", collected.DismissStaleReviews == bp.DismissStaleReviews,
 			fmt.Sprintf("dismiss_stale_reviews=%v, policy requires %v", collected.DismissStaleReviews, bp.DismissStaleReviews))
 
-		add("branch_protection.require_code_owner_reviews", collected.RequireCodeOwnerReviews == bp.RequireCodeOwnerReviews,
+		add("require_code_owner_reviews", collected.RequireCodeOwnerReviews == bp.RequireCodeOwnerReviews,
 			fmt.Sprintf("require_code_owner_reviews=%v, policy requires %v", collected.RequireCodeOwnerReviews, bp.RequireCodeOwnerReviews))
 	}
 
-	add("branch_protection.enforce_admins", collected.EnforceAdmins == bp.EnforceAdmins,
+	add("enforce_admins", collected.EnforceAdmins == bp.EnforceAdmins,
 		fmt.Sprintf("enforce_admins=%v, policy requires %v", collected.EnforceAdmins, bp.EnforceAdmins))
 
-	add("branch_protection.allow_force_pushes", collected.AllowForcePushes == bp.AllowForcePushes,
+	add("allow_force_pushes", collected.AllowForcePushes == bp.AllowForcePushes,
 		fmt.Sprintf("allow_force_pushes=%v, policy requires %v", collected.AllowForcePushes, bp.AllowForcePushes))
 
-	add("branch_protection.allow_deletions", collected.AllowDeletions == bp.AllowDeletions,
+	add("allow_deletions", collected.AllowDeletions == bp.AllowDeletions,
 		fmt.Sprintf("allow_deletions=%v, policy requires %v", collected.AllowDeletions, bp.AllowDeletions))
 
-	add("branch_protection.require_signed_commits", collected.RequireSignedCommits == bp.RequireSignedCommits,
+	add("require_signed_commits", collected.RequireSignedCommits == bp.RequireSignedCommits,
 		fmt.Sprintf("require_signed_commits=%v, policy requires %v", collected.RequireSignedCommits, bp.RequireSignedCommits))
 
 	return findings

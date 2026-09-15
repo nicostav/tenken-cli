@@ -1,7 +1,7 @@
 # tenken-cli
 
-A CLI for auditing GitHub org/repo settings for CI/CD security reviews,
-evaluated against a per-engagement YAML policy file.
+A CLI for auditing GitHub, Gitea, and Forgejo org/repo settings for CI/CD
+security reviews, evaluated against a per-engagement YAML policy file.
 
 
 ## Preview
@@ -52,6 +52,7 @@ repo: sample-payments-api
 ## Contents
 
 - [Usage](#usage)
+- [Providers](#providers)
 - [Required PAT permissions](#required-pat-permissions)
 - [Policy configuration](#policy-configuration)
 - [Clone-based scanning](#clone-based-scanning)
@@ -62,33 +63,70 @@ repo: sample-payments-api
 
 ## Usage
 
-Run with no arguments for an interactive menu — pick the org, the policy
-file, and (if enabled in the policy) which repos to run clone-based scans
-against, all from live data instead of typing things from memory:
+Run with no arguments for an interactive menu — pick the organization
+(paste its URL), the policy file, and (if enabled in the policy) which
+repos to run clone-based scans against, all from live data instead of
+typing things from memory:
 
 ```
 tenken-cli
 ```
 
-Or skip the menu and pass flags directly:
+Or skip the menu and pass flags directly, giving the organization/owner's
+page URL rather than just its name — this is also how the provider is
+selected, see [Providers](#providers) below:
 
 ```
-tenken-cli --org my-org --policy policy.yaml
+tenken-cli --org-url https://github.com/my-org --policy policy.yaml
+tenken-cli --org-url https://git.example.com/my-org --policy policy.yaml
 ```
 
-Either way you're prompted for a GitHub personal access token (masked
-input; `GITHUB_TOKEN` works as a non-interactive fallback). If the token
-has no expiration set, you get a warning — not a hard stop, since
-expiration is a property of the token itself and can't be enforced by the
-tool.
+Either way you're prompted for a personal access token (masked input;
+`GITHUB_TOKEN`/`GITEA_TOKEN` work as non-interactive fallbacks, matching
+the inferred/overridden provider). If the token has no expiration set on
+GitHub, you get a warning — not a hard stop, since expiration is a
+property of the token itself and can't be enforced by the tool. Gitea and
+Forgejo access tokens have no expiration concept the API exposes at all,
+so that check is a one-time note instead.
 
 At the end of a run you're asked whether to save the full JSON report,
 written to the working directory as `tenken-<org>-<timestamp>.json`.
 
 
+## Providers
+
+GitHub, Gitea, and Forgejo are supported (one implementation covers both
+Gitea and Forgejo, which keep a compatible REST API). The provider is
+inferred from `--org-url`'s host: `github.com` means GitHub, anything else
+is assumed to be Gitea/Forgejo. Pass `--provider github` or
+`--provider gitea` to override that inference — needed if you ever point
+this at a self-hosted host that *isn't* Gitea/Forgejo (this tool has no
+GitHub Enterprise Server support today, for instance). Right after
+building the client, a real API call confirms the inferred/overridden
+provider actually matches the host, so a wrong guess fails immediately
+with a clear message instead of a confusing error deep into the audit.
+
+Gitea/Forgejo's API has no equivalent at all for several GitHub-specific
+concepts this tool checks: deployment environments, org-wide Actions
+permissions, default Actions workflow token permissions, org-level default
+repository permission and two-factor enforcement, org-wide outside-
+collaborator counts, whether forking a repo is allowed, and built-in
+secret/code scanning or Dependabot-equivalent status. Every affected
+policy check reports `not_applicable` for that provider — a third,
+explicit outcome alongside `pass`/`fail`/`unknown`, since "this provider
+has no such setting" is a different fact from either "couldn't verify" or
+a real compliance result, and none of the three should ever collapse into
+another. Branch protection is checked on both providers, but a few of its
+sub-checks (`require_code_owner_reviews`, `allow_force_pushes`,
+`allow_deletions`) are `not_applicable` on Gitea/Forgejo too, whose branch
+protection model has no matching fields; see `internal/gitea`'s package
+doc comment for the full mapping and reasoning.
+
+
 ## Required PAT permissions
 
-Use a fine-grained PAT scoped to the organization being audited, with:
+**GitHub.** Use a fine-grained PAT scoped to the organization being
+audited, with:
 
 | Scope | Permission | Access | Used for |
 |---|---|---|---|
@@ -107,6 +145,15 @@ than a silent pass or failure. Clone-based scanning (secret scanning,
 pipeline scanning) needs no scope beyond `Repository: Contents: Read`
 already listed above.
 
+**Gitea/Forgejo.** Use an access token with read access to the
+organization and its repositories (Settings → Applications →
+Generate New Token, or the equivalent org/repo-scoped token). There's no
+separate admin-only tier of checks the way GitHub's fine-grained PAT
+scopes above split out — a token that can read the org and its repos
+covers every check this tool runs against Gitea/Forgejo. A 403 on a
+specific repo or org still surfaces as `unknown` rather than a silent
+pass/failure, same as GitHub.
+
 
 ## Policy configuration
 
@@ -114,7 +161,7 @@ Copy `example-policy.yml` per engagement and edit the thresholds:
 
 ```
 cp example-policy.yml customer-a.yaml
-tenken-cli --org customer-a --policy customer-a.yaml
+tenken-cli --org-url https://github.com/customer-a --policy customer-a.yaml
 ```
 
 Policy thresholds always live in this YAML file, never hardcoded in Go —
@@ -165,11 +212,15 @@ other than the PAT you supplied at the prompt.
 ## Output
 
 Every run produces a JSON report containing run metadata (timestamp, org,
-policy file used), org-level settings and findings, and a per-repo array
-with both raw collected values and evaluated findings. Any field that
-couldn't be verified due to insufficient token scope is represented
-explicitly as `"unknown"` rather than omitted or defaulted to a boolean —
-see [Required PAT permissions](#required-pat-permissions). Secret- and
+org URL, provider, policy file used), org-level settings and findings, and
+a per-repo array with both raw collected values and evaluated findings.
+Any field that couldn't be verified due to insufficient token scope is
+represented explicitly as `"unknown"` rather than omitted or defaulted to
+a boolean — see [Required PAT permissions](#required-pat-permissions). A
+check the provider being audited has no equivalent setting for at all
+(see [Providers](#providers)) is `"not_applicable"` instead — a third,
+distinct outcome, never collapsed into `"unknown"` or a real pass/fail.
+Secret- and
 pipeline-scanning findings, when either scan is enabled, are grouped by
 repo and file in the terminal summary; secret-scan matches additionally
 link back to the offending commit and file (pipeline-scan findings are
@@ -184,7 +235,7 @@ left on the host beyond a binary you explicitly ask for:
 
 ```
 make build          # compile ./bin/tenken-cli
-make run ARGS="--org my-org --policy policy.yaml"
+make run ARGS="--org-url https://github.com/my-org --policy policy.yaml"
 make test           # go test ./...
 make lint           # golangci-lint
 make fmt            # gofmt

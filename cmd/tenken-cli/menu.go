@@ -75,8 +75,8 @@ func currentFirst[T comparable](current T, opts []huh.Option[T]) []huh.Option[T]
 }
 
 // runOrgAndPolicyMenu drives the first part of the arrow-key interactive
-// menu used when tenken-cli is run with no CLI args: the --org value and
-// the --policy file the flag-based path requires. The policy file is
+// menu used when tenken-cli is run with no CLI args: the --org-url value
+// and the --policy file the flag-based path requires. The policy file is
 // loaded here (not just its path resolved) so its secret_scanning and
 // pipeline_scanning values can be shown as defaults that this run can
 // still override -- unlike the flag-driven path in main.go, which always
@@ -89,7 +89,7 @@ func currentFirst[T comparable](current T, opts []huh.Option[T]) []huh.Option[T]
 // available, so a "scan only specific repos" answer can be followed
 // immediately by "which ones" instead of a disconnected prompt after the
 // menu is done and a token's already been entered.
-func runOrgAndPolicyMenu() (org, policyPath string, pol policy.Policy, err error) {
+func runOrgAndPolicyMenu() (orgURL, policyPath string, pol policy.Policy, err error) {
 	policyFiles, err := yamlFilesIn(".")
 	if err != nil {
 		return "", "", policy.Policy{}, fmt.Errorf("discover policy files: %w", err)
@@ -100,10 +100,11 @@ func runOrgAndPolicyMenu() (org, policyPath string, pol policy.Policy, err error
 	groups := []*huh.Group{
 		huh.NewGroup(
 			huh.NewInput().
-				Title("GitHub organization").
-				Placeholder("my-org").
+				Title("Organization URL").
+				Description("The organization/owner's page URL -- GitHub, Gitea, or Forgejo.").
+				Placeholder("https://github.com/my-org").
 				Validate(huh.ValidateNotEmpty()).
-				Value(&org),
+				Value(&orgURL),
 		),
 	}
 
@@ -173,7 +174,7 @@ func runOrgAndPolicyMenu() (org, policyPath string, pol policy.Policy, err error
 		return "", "", policy.Policy{}, fmt.Errorf("load policy: %w", err)
 	}
 
-	return org, policyPath, pol, nil
+	return orgURL, policyPath, pol, nil
 }
 
 // runSecretScanningMenu prompts for secret_scanning.mode, which repos to

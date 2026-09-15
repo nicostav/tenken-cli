@@ -14,11 +14,13 @@ const tokenExpirationHeader = "GitHub-Authentication-Token-Expiration"
 
 // TokenExpiration makes a minimal authenticated call (GET /rate_limit, which
 // works regardless of scope) and returns the value of the token-expiration
-// response header, or "" if the token has no expiration set.
-func (c *Client) TokenExpiration(ctx context.Context) (string, error) {
+// response header, or "" if the token has no expiration set. Always
+// checkable=true: GitHub's API always exposes this header on an
+// authenticated response.
+func (c *Client) TokenExpiration(ctx context.Context) (expiration string, checkable bool, err error) {
 	_, resp, err := c.gh.RateLimit.Get(ctx)
 	if err != nil {
-		return "", fmt.Errorf("check token expiration: %w", err)
+		return "", true, fmt.Errorf("check token expiration: %w", err)
 	}
-	return resp.Header.Get(tokenExpirationHeader), nil
+	return resp.Header.Get(tokenExpirationHeader), true, nil
 }
