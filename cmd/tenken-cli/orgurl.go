@@ -19,9 +19,20 @@ type parsedOrgURL struct {
 }
 
 // parseOrgURL parses rawURL (e.g. "https://github.com/acme" or
-// "https://git.example.com/acme", the latter possibly under a base path
-// like "https://tools.example.com/git/acme") into its provider, API base,
-// and org name.
+// "https://git.example.com/acme") into its provider, API base, and org
+// name.
+//
+// The org name is always the URL's last path segment. Anything before it
+// is ignored for API-base purposes rather than treated as a reverse-proxy
+// mount path: Gitea/Forgejo's own web UI uses multi-segment URLs for an
+// org's own pages (e.g. "https://git.example.com/org/acme" is that
+// platform's org-dashboard route, not "acme" mounted under "/org") --
+// confirmed against a live Forgejo instance, which serves its REST API at
+// its domain root ("/api/v1") regardless of which of its own multi-segment
+// page URLs was pasted. A previous version of this function preserved
+// every leading segment as part of the API base, on the unverified
+// assumption that it must be a reverse-proxy subpath; that broke exactly
+// this case, since "org" here is Forgejo's own routing, not a mount path.
 //
 // providerOverride, if non-empty, forces Provider instead of inferring it
 // from rawURL's host -- see cmd/tenken-cli's --provider flag.
@@ -50,7 +61,6 @@ func parseOrgURL(rawURL string, providerOverride scm.Provider) (parsedOrgURL, er
 	}
 	segments := strings.Split(trimmed, "/")
 	orgName := segments[len(segments)-1]
-	basePath := strings.Join(segments[:len(segments)-1], "/")
 
 	provider := providerOverride
 	if provider == "" {
@@ -63,11 +73,7 @@ func parseOrgURL(rawURL string, providerOverride scm.Provider) (parsedOrgURL, er
 
 	result := parsedOrgURL{Provider: provider, OrgName: orgName}
 	if provider == scm.ProviderGitea {
-		apiBase := u.Scheme + "://" + u.Host
-		if basePath != "" {
-			apiBase += "/" + basePath
-		}
-		result.APIBaseURL = apiBase + "/api/v1"
+		result.APIBaseURL = u.Scheme + "://" + u.Host + "/api/v1"
 	}
 	return result, nil
 }

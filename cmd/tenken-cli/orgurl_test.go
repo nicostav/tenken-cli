@@ -25,9 +25,14 @@ func TestParseOrgURL(t *testing.T) {
 			want:   parsedOrgURL{Provider: scm.ProviderGitea, OrgName: "acme", APIBaseURL: "https://git.example.com/api/v1"},
 		},
 		{
-			name:   "self-hosted instance under a base path keeps that path in the api base",
-			rawURL: "https://tools.example.com/git/acme",
-			want:   parsedOrgURL{Provider: scm.ProviderGitea, OrgName: "acme", APIBaseURL: "https://tools.example.com/git/api/v1"},
+			// Regression: Forgejo serves an org's dashboard at
+			// "/org/<name>" (its own routing, e.g. copied from a live
+			// git.disroot.org org page), not "<name>" mounted under a
+			// reverse-proxy "/org" subpath -- the API root stays at the
+			// domain root either way.
+			name:   "extra leading path segments from a provider's own URL scheme (e.g. Forgejo's /org/<name> page) don't affect the api base",
+			rawURL: "https://git.example.com/org/acme",
+			want:   parsedOrgURL{Provider: scm.ProviderGitea, OrgName: "acme", APIBaseURL: "https://git.example.com/api/v1"},
 		},
 		{
 			name:   "trailing slash is tolerated",
