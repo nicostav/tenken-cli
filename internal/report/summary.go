@@ -60,7 +60,7 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 	for _, f := range r.Org.Findings {
 		printf("  %s %s\n", c.badge(f.Status), f.Check)
 		if f.Detail != "" {
-			printf("            %s\n", f.Detail)
+			printf("%s%s\n", detailIndent, f.Detail)
 		}
 	}
 
@@ -84,7 +84,7 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 			}
 			printf("  %s %s\n", c.badge(f.Status), check)
 			if f.Detail != "" {
-				printf("            %s\n", f.Detail)
+				printf("%s%s\n", detailIndent, f.Detail)
 			}
 		}
 
@@ -293,6 +293,15 @@ func (c colorizer) cyan(s string) string      { return c.wrap("36", s) }
 // after the closing bracket so it stays tight around the word, e.g.
 // "[PASS]           " rather than "[PASS           ]".
 const badgeWidth = 16
+
+// detailIndent lines a Finding's detail line up under its check name, one
+// row below -- see the "  %s %s\n" badge-then-check line each printf below
+// this is paired with: 2 leading spaces, then badgeWidth, then the single
+// space separating the badge from the check name. Derived from badgeWidth
+// rather than a separate hardcoded literal, so widening the longest badge
+// (as StatusNotApplicable's did) can't silently throw this out of
+// alignment again.
+var detailIndent = strings.Repeat(" ", 2+badgeWidth+1)
 
 func (c colorizer) badge(status policy.Status) string {
 	label := fmt.Sprintf("%-*s", badgeWidth, "["+strings.ToUpper(string(status))+"]")
