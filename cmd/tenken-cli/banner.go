@@ -110,7 +110,7 @@ func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 	subtitle := "settings - inspection"
 
 	info := []string{
-		"CI/CD security audit for GitHub",
+		"CI/CD security audit for Git platforms",
 		"by nicostav",
 		fmt.Sprintf("version %s | started %s", version, startedAt.Format(time.RFC3339)),
 	}
