@@ -15,114 +15,87 @@ import (
 // the "dev" default.
 var version = "dev"
 
-// wordmark is a block-letter "TENKEN" rendered from bannerGlyphs with a
-// one-cell drop shadow, one row per line, each line the same rune-width --
-// see printBanner for how it's centered against the info lines printed
-// below it. See renderWordmark for the shadow layout.
+// wordmark is "TENKEN" rendered from bannerGlyphs, one row per line, each
+// line the same rune-width -- see printBanner for how it's centered
+// against the info lines printed below it.
 var wordmark = renderWordmark("TENKEN")
 
-// bannerGlyphs is a fixed 7-row-tall block font, '#' for an on pixel and
-// '.' for off, one entry per letter used in the wordmark above. Add
-// letters here if the wordmark text ever changes.
+// bannerGlyphs holds the T/E/N/K letterforms from "ANSI Shadow", a
+// long-standing public-domain FIGlet font (author unlisted upstream;
+// bundled under the MIT-licensed patorjk/figlet.js, which many CLI tools'
+// startup banners use directly -- see
+// https://github.com/patorjk/figlet.js/blob/main/fonts/ANSI%20Shadow.flf).
+// Its double-line box-drawing strokes read as crisp geometric characters
+// with a built-in sense of depth, closer to the seal-stamp/geometric
+// feel a name meaning "inspection" calls for than a plain solid block
+// font. Each entry is 7 rows tall; rows within one letter share a width,
+// but width varies letter to letter, matching the upstream font exactly.
+// Add letters here (from the same .flf) if the wordmark text ever
+// changes.
 var bannerGlyphs = map[byte][]string{
 	'T': {
-		"#####",
-		"#####",
-		"..#..",
-		"..#..",
-		"..#..",
-		"..#..",
-		"..#..",
+		"████████╗",
+		"╚══██╔══╝",
+		"   ██║   ",
+		"   ██║   ",
+		"   ██║   ",
+		"   ╚═╝   ",
+		"         ",
 	},
 	'E': {
-		"#####",
-		"#....",
-		"#....",
-		"####.",
-		"#....",
-		"#....",
-		"#####",
+		"███████╗",
+		"██╔════╝",
+		"█████╗  ",
+		"██╔══╝  ",
+		"███████╗",
+		"╚══════╝",
+		"        ",
 	},
 	'N': {
-		"#...#",
-		"##..#",
-		"###.#",
-		"#.###",
-		"#..##",
-		"#...#",
-		"#...#",
+		"███╗   ██╗",
+		"████╗  ██║",
+		"██╔██╗ ██║",
+		"██║╚██╗██║",
+		"██║ ╚████║",
+		"╚═╝  ╚═══╝",
+		"          ",
 	},
 	'K': {
-		"#...#",
-		"#..#.",
-		"#.#..",
-		"##...",
-		"#.#..",
-		"#..#.",
-		"#...#",
+		"██╗  ██╗",
+		"██║ ██╔╝",
+		"█████╔╝ ",
+		"██╔═██╗ ",
+		"██║  ██╗",
+		"╚═╝  ╚═╝",
+		"        ",
 	},
 }
 
 // renderWordmark lays out word's letters side by side (one space between
-// glyphs) using bannerGlyphs, then overlays a one-cell drop shadow ('░',
-// offset one row down and one column right) behind the solid strokes
-// ('█') for a stamped/embossed look -- a nod to the tool's namesake, 点検
-// (tenken), the Japanese word for "inspection" this audit tool is named
-// after (see the subtitle printBanner adds below the wordmark). The
-// returned rows are all the same rune-width, padded with the extra shadow
-// row/column, so callers can center against them directly.
+// glyphs) using bannerGlyphs. Letters are variable-width in this font, so
+// rows are built by concatenating each letter's already-complete row
+// string rather than a fixed-width per-column copy.
 func renderWordmark(word string) []string {
 	height := len(bannerGlyphs[word[0]])
-	width := 0
+	rows := make([]string, height)
 	for i, ch := range []byte(word) {
-		if i > 0 {
-			width++
-		}
-		width += len(bannerGlyphs[ch][0])
-	}
-
-	canvas := make([][]rune, height+1)
-	for r := range canvas {
-		canvas[r] = make([]rune, width+1)
-		for c := range canvas[r] {
-			canvas[r][c] = ' '
-		}
-	}
-
-	paint := func(px rune, dr, dc int) {
-		col := 0
-		for i, ch := range []byte(word) {
+		glyph := bannerGlyphs[ch]
+		for r := 0; r < height; r++ {
 			if i > 0 {
-				col++
+				rows[r] += " "
 			}
-			glyph := bannerGlyphs[ch]
-			for r := 0; r < height; r++ {
-				for c, on := range glyph[r] {
-					if on == '#' {
-						canvas[r+dr][col+c+dc] = px
-					}
-				}
-			}
-			col += len(glyph[0])
+			rows[r] += glyph[r]
 		}
-	}
-
-	paint('░', 1, 1) // shadow first, so the strokes painted next sit on top
-	paint('█', 0, 0)
-
-	rows := make([]string, len(canvas))
-	for r, line := range canvas {
-		rows[r] = string(line)
 	}
 	return rows
 }
 
-// printBanner writes tenken-cli's startup banner to w: the shadowed
-// "TENKEN" wordmark, a 点検 (tenken) subtitle framed by thin rules, and
-// the tagline/version/start-time info printed as plain centered lines
-// below it, so an interactive run has a clear "this is what's about to
-// happen" moment before the token prompt/menu appears. color controls
-// whether the banner is styled -- see colorEnabled in main.go.
+// printBanner writes tenken-cli's startup banner to w: the "TENKEN"
+// wordmark, a 点検 (tenken) subtitle framed by thin rules, and the
+// tagline/version/start-time info printed as plain centered lines below
+// it, so an interactive run has a clear "this is what's about to happen"
+// moment before the token prompt/menu appears. color controls whether the
+// wordmark/rules are styled -- see colorEnabled in main.go.
 func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 	width := runewidth.StringWidth(wordmark[0])
 	rule := strings.Repeat("─", width)
@@ -142,45 +115,20 @@ func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 		_, err = fmt.Fprintf(w, format, args...)
 	}
 
-	// glyphColor colors the wordmark's solid strokes bold red (a nod to
-	// the hinomaru/hanko red the subtitle's kanji evokes) and its drop
-	// shadow dim gray, leaving spaces untouched.
-	glyphColor := func(s string) string {
+	wrap := func(s, ansiCode string) string {
 		if !color {
 			return s
 		}
-		var b strings.Builder
-		for _, r := range s {
-			switch r {
-			case '█':
-				b.WriteString("\x1b[1;31m")
-				b.WriteRune(r)
-				b.WriteString("\x1b[0m")
-			case '░':
-				b.WriteString("\x1b[90m")
-				b.WriteRune(r)
-				b.WriteString("\x1b[0m")
-			default:
-				b.WriteRune(r)
-			}
-		}
-		return b.String()
-	}
-
-	dim := func(s string) string {
-		if !color {
-			return s
-		}
-		return "\x1b[90m" + s + "\x1b[0m"
+		return ansiCode + s + "\x1b[0m"
 	}
 
 	printf("\n")
 	for _, l := range wordmark {
-		printf("%s\n", glyphColor(l))
+		printf("%s\n", wrap(l, "\x1b[1;31m"))
 	}
-	printf("%s\n", dim(rule))
+	printf("%s\n", wrap(rule, "\x1b[90m"))
 	printf("%s\n", center(subtitle, width))
-	printf("%s\n", dim(rule))
+	printf("%s\n", wrap(rule, "\x1b[90m"))
 	printf("\n")
 	for _, l := range info {
 		printf("%s\n", center(l, width))
