@@ -91,15 +91,22 @@ func renderWordmark(word string) []string {
 }
 
 // printBanner writes tenken-cli's startup banner to w: the "TENKEN"
-// wordmark, a 点検 (tenken) subtitle framed by thin rules, and the
-// tagline/version/start-time info printed as plain centered lines below
-// it, so an interactive run has a clear "this is what's about to happen"
-// moment before the token prompt/menu appears. color controls whether the
+// wordmark, a subtitle framed by thin rules, and the tagline/version/
+// start-time info printed as plain centered lines below it, so an
+// interactive run has a clear "this is what's about to happen" moment
+// before the token prompt/menu appears. color controls whether the
 // wordmark/rules are styled -- see colorEnabled in main.go.
+//
+// The subtitle is kept ASCII-only on purpose: tenken is named after 点検
+// (Japanese for "inspection"), but printing the kanji directly depends on
+// the terminal having a CJK-capable font, which isn't guaranteed across
+// the range of terminals this tool runs in across customer engagements --
+// it renders as placeholder boxes without one. The romanized gloss below
+// carries the same reference without that dependency.
 func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 	width := runewidth.StringWidth(wordmark[0])
 	rule := strings.Repeat("─", width)
-	subtitle := "点検 · inspection"
+	subtitle := "tenken - inspection"
 
 	info := []string{
 		"CI/CD security audit for GitHub",
@@ -139,10 +146,11 @@ func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 }
 
 // center pads s with leading/trailing spaces to width (measured in
-// terminal display columns via go-runewidth, since the banner mixes
-// single-width ASCII/box-drawing characters with double-width kanji),
-// favoring an extra leading space over a trailing one when the padding is
-// odd. s is left as-is (no truncation) if it's already at or beyond width.
+// terminal display columns via go-runewidth rather than len()'s raw byte
+// count, since the wordmark is built from multi-byte box-drawing
+// characters), favoring an extra leading space over a trailing one when
+// the padding is odd. s is left as-is (no truncation) if it's already at
+// or beyond width.
 func center(s string, width int) string {
 	pad := width - runewidth.StringWidth(s)
 	if pad <= 0 {
