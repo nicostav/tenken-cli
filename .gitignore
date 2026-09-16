@@ -38,6 +38,11 @@ coverage.html
 .env.*
 !.env.example
 
+# --- Claude Code local session state ---
+# Per-machine/per-session harness config (e.g. worktree isolation
+# settings), not project policy -- shouldn't be shared via git.
+.claude/
+
 # --- Editor / OS cruft ---
 # JetBrains (GoLand, etc.) -- no VS Code in use for this project.
 .idea/
