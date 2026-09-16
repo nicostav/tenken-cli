@@ -18,35 +18,43 @@ var version = "dev"
 // centered against the info lines printed below it.
 var wordmark = renderWordmark("TENKEN")
 
-// bannerGlyphs is a fixed 5-row-tall block font, '#' for an on pixel and
+// bannerGlyphs is a fixed 7-row-tall block font, '#' for an on pixel and
 // '.' for off, one entry per letter used in the wordmark above. Add
 // letters here if the wordmark text ever changes.
 var bannerGlyphs = map[byte][]string{
 	'T': {
 		"#####",
+		"#####",
+		"..#..",
 		"..#..",
 		"..#..",
 		"..#..",
 		"..#..",
 	},
 	'E': {
-		"####",
-		"#...",
-		"###.",
-		"#...",
-		"####",
+		"#####",
+		"#....",
+		"#....",
+		"####.",
+		"#....",
+		"#....",
+		"#####",
 	},
 	'N': {
 		"#...#",
 		"##..#",
-		"#.#.#",
+		"###.#",
+		"#.###",
 		"#..##",
+		"#...#",
 		"#...#",
 	},
 	'K': {
 		"#...#",
 		"#..#.",
-		"###..",
+		"#.#..",
+		"##...",
+		"#.#..",
 		"#..#.",
 		"#...#",
 	},
@@ -55,10 +63,11 @@ var bannerGlyphs = map[byte][]string{
 // renderWordmark lays out word's letters side by side (one space between
 // glyphs) using bannerGlyphs, and converts '#'/'.' to a solid block/space.
 func renderWordmark(word string) []string {
-	rows := make([]string, 5)
+	height := len(bannerGlyphs[word[0]])
+	rows := make([]string, height)
 	for i, ch := range []byte(word) {
 		glyph := bannerGlyphs[ch]
-		for r := 0; r < 5; r++ {
+		for r := 0; r < height; r++ {
 			if i > 0 {
 				rows[r] += " "
 			}
@@ -85,6 +94,7 @@ func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 
 	info := []string{
 		"CI/CD security audit for GitHub",
+		"by nicostav",
 		fmt.Sprintf("version %s | started %s", version, startedAt.Format(time.RFC3339)),
 	}
 
