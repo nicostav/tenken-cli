@@ -164,8 +164,7 @@ cp example-policy.yml customer-a.yaml
 tenken-cli --org-url https://github.com/customer-a --policy customer-a.yaml
 ```
 
-Policy thresholds always live in this YAML file, never hardcoded in Go —
-that's what lets the same binary serve every customer engagement.
+Policy thresholds always live in this YAML file, never hardcoded in Go
 
 
 ## Clone-based scanning
