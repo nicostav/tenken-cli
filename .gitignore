@@ -1,3 +1,7 @@
+# --- Claude Code local session state ---
+# Per-user, not part of the project; never intended to be shared/committed.
+.claude/
+
 # --- This project's own build output ---
 # `make build` writes here via the bind-mounted Docker container (see
 # CLAUDE.md, "Local development and debug builds"). This is the one
