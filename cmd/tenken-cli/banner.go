@@ -101,12 +101,13 @@ func renderWordmark(word string) []string {
 // (Japanese for "inspection"), but printing the kanji directly depends on
 // the terminal having a CJK-capable font, which isn't guaranteed across
 // the range of terminals this tool runs in across customer engagements --
-// it renders as placeholder boxes without one. The romanized gloss below
-// carries the same reference without that dependency.
+// it renders as placeholder boxes without one. "settings - inspection"
+// describes what the tool actually does without needing the kanji or
+// repeating the wordmark above it.
 func printBanner(w io.Writer, startedAt time.Time, color bool) error {
 	width := runewidth.StringWidth(wordmark[0])
 	rule := strings.Repeat("─", width)
-	subtitle := "tenken - inspection"
+	subtitle := "settings - inspection"
 
 	info := []string{
 		"CI/CD security audit for GitHub",
