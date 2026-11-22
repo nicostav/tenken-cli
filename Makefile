@@ -17,8 +17,32 @@ GOMOD_VOL     := tenken-gomod
 HOST_UID      := $(shell id -u)
 HOST_GID      := $(shell id -g)
 
+# Docker's default bridge network requires creating veth pairs, which
+# restricted environments (no NET_ADMIN -- e.g. some rootless/sandboxed
+# setups) reject with "operation not supported"; docker run then fails
+# before the container's command ever executes. Probe bridge support once
+# per recipe expansion (any local image will do; if none exists yet, the
+# host is assumed normal and bridge is used) and fall back automatically:
+# offline targets (build/test/fmt/tidy/lint -- their caches come from the
+# named volumes) get --network none, live targets (run/debug/licenses)
+# get --network host so they can still reach real APIs. Override with
+# DOCKER_NET=... / DOCKER_NET_LIVE=... on the make command line.
+DOCKER_BRIDGE_OK = $(shell img=$$(docker images -q | head -n1); \
+	if [ -z "$$img" ]; then echo yes; \
+	else docker run --rm --network bridge $$img true >/dev/null 2>&1 && echo yes || echo no; fi)
+DOCKER_NET      ?= $(if $(filter yes,$(DOCKER_BRIDGE_OK)),--network bridge,--network none)
+DOCKER_NET_LIVE ?= $(if $(filter yes,$(DOCKER_BRIDGE_OK)),--network bridge,--network host)
+
 # Shared mount/workdir args for any container using the dev image.
-DOCKER_GO_RUN := docker run --rm \
+# DOCKER_GO_RUN is for offline targets; DOCKER_GO_RUN_LIVE is for targets
+# that talk to real APIs.
+DOCKER_GO_RUN := docker run --rm $(DOCKER_NET) \
+	-v "$(CURDIR)":/src \
+	-v $(GOCACHE_VOL):/root/.cache/go-build \
+	-v $(GOMOD_VOL):/root/go/pkg/mod \
+	-w /src
+
+DOCKER_GO_RUN_LIVE := docker run --rm $(DOCKER_NET_LIVE) \
 	-v "$(CURDIR)":/src \
 	-v $(GOCACHE_VOL):/root/.cache/go-build \
 	-v $(GOMOD_VOL):/root/go/pkg/mod \
@@ -39,10 +63,10 @@ build: dev-image ## Compile a dev binary to ./bin/tenken-cli (appears on host vi
 	$(DOCKER_GO_RUN) $(DEV_IMAGE) sh -c "go build -o bin/$(BIN_NAME) ./cmd/$(BIN_NAME) && chown -R $(HOST_UID):$(HOST_GID) bin"
 
 run: dev-image ## Compile+run in one shot, no binary left anywhere (pass args: make run ARGS="--org foo")
-	$(DOCKER_GO_RUN) $(DEV_IMAGE) go run ./cmd/$(BIN_NAME) $(ARGS)
+	$(DOCKER_GO_RUN_LIVE) $(DEV_IMAGE) go run ./cmd/$(BIN_NAME) $(ARGS)
 
 debug: dev-image ## Start a headless Delve debug session on :2345, attach your IDE's remote debugger
-	docker run --rm -it \
+	docker run --rm -it $(DOCKER_NET_LIVE) \
 		-v "$(CURDIR)":/src \
 		-v $(GOCACHE_VOL):/root/.cache/go-build \
 		-v $(GOMOD_VOL):/root/go/pkg/mod \
@@ -56,9 +80,14 @@ test: dev-image ## Run go test ./... inside the container (no live GitHub API ca
 	$(DOCKER_GO_RUN) $(DEV_IMAGE) go test ./...
 
 lint: ## Run golangci-lint inside the container (separate image, not the dev image)
-	docker run --rm \
+	docker run --rm $(DOCKER_NET) \
 		-v "$(CURDIR)":/src \
+		-v $(GOCACHE_VOL):/gocache \
+		-v $(GOMOD_VOL):/gomod/pkg/mod \
 		-w /src \
+		-e GOCACHE=/gocache \
+		-e GOPATH=/gomod \
+		-e GOMODCACHE=/gomod/pkg/mod \
 		$(LINT_IMAGE) golangci-lint run ./...
 
 fmt: dev-image ## Run gofmt -l -w across the repo
@@ -87,7 +116,7 @@ licenses: dev-image ## Regenerate THIRD_PARTY_LICENSES.md from the compiled bina
 		echo '| Package | License | Source |'; \
 		echo '|---|---|---|'; \
 	} > THIRD_PARTY_LICENSES.md
-	$(DOCKER_GO_RUN) $(DEV_IMAGE) sh -c "go run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) csv ./cmd/$(BIN_NAME) 2>/dev/null" \
+	$(DOCKER_GO_RUN_LIVE) $(DEV_IMAGE) sh -c "go run github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION) csv ./cmd/$(BIN_NAME) 2>/dev/null" \
 		| grep -v "^$(MODULE_PATH)," \
 		| awk -F',' '{printf "| %s | %s | [source](%s) |\n", $$1, $$3, $$2}' \
 		>> THIRD_PARTY_LICENSES.md
