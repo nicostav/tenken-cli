@@ -47,8 +47,10 @@ func run() error {
 	startedAt := time.Now().UTC()
 
 	orgURLFlag := flag.String("org-url", "", "URL of the organization/owner to audit, e.g. https://github.com/my-org or https://git.example.com/my-org (required unless run with no args)")
-	providerFlag := flag.String("provider", "", "override provider inference from --org-url's host: github or gitea (Forgejo is covered by gitea)")
+	repoURLFlag := flag.String("repo-url", "", "URL of a single repository to audit, e.g. https://github.com/my-org/my-repo (mutually exclusive with --org-url)")
+	providerFlag := flag.String("provider", "", "override provider inference from the target URL's host: github or gitea (Forgejo is covered by gitea)")
 	policyFlag := flag.String("policy", "", "path to policy YAML file (required unless run with no args)")
+	anonymousFlag := flag.Bool("anonymous", false, "run without a token against a public target; checks that require authentication are reported as unknown")
 	flag.Parse()
 
 	color := colorEnabled()
@@ -58,17 +60,19 @@ func run() error {
 
 	interactive := len(os.Args) == 1
 
-	var orgURL, policyPath string
+	var orgURL, repoURL, policyPath string
+	useToken := true
 	var providerOverride scm.Provider
 	var pol policy.Policy
 	var err error
 	if interactive {
 		// No args at all: drop into the interactive menu instead of
-		// requiring flags. This first covers just --org-url/--policy;
+		// requiring flags. This first covers just the target URL
+		// (--org-url or --repo-url), --policy, and whether to authenticate;
 		// secret_scanning/pipeline_scanning are asked about further down,
 		// once a token and the org's live repo list are available -- see
-		// runOrgAndPolicyMenu's doc comment for why.
-		orgURL, policyPath, pol, err = runOrgAndPolicyMenu()
+		// runTargetAndPolicyMenu's doc comment for why.
+		orgURL, repoURL, policyPath, useToken, pol, err = runTargetAndPolicyMenu()
 		if err != nil {
 			return err
 		}
@@ -88,11 +92,15 @@ func run() error {
 			}
 		}
 	} else {
-		if *orgURLFlag == "" || *policyFlag == "" {
+		if (*orgURLFlag == "") == (*repoURLFlag == "") {
 			flag.Usage()
-			return fmt.Errorf("--org-url and --policy are required")
+			return fmt.Errorf("exactly one of --org-url and --repo-url is required")
 		}
-		orgURL, policyPath = *orgURLFlag, *policyFlag
+		if *policyFlag == "" {
+			flag.Usage()
+			return fmt.Errorf("--policy is required")
+		}
+		orgURL, repoURL, policyPath = *orgURLFlag, *repoURLFlag, *policyFlag
 
 		switch scm.Provider(*providerFlag) {
 		case "", scm.ProviderGitHub, scm.ProviderGitea:
@@ -122,12 +130,29 @@ func run() error {
 		}
 	}
 
-	parsed, err := parseOrgURL(orgURL, providerOverride)
-	if err != nil {
-		return fmt.Errorf("invalid org URL: %w", err)
+	repoMode := repoURL != ""
+	// In the interactive menu the operator explicitly chose whether to
+	// authenticate; in flag mode --anonymous decides. Either way an
+	// anonymous run uses no token at all (env var included).
+	anonymous := *anonymousFlag || (interactive && !useToken)
+
+	var provider scm.Provider
+	var apiBaseURL, owner, repoName, targetURL string
+	if repoMode {
+		parsed, err := parseRepoURL(repoURL, providerOverride)
+		if err != nil {
+			return fmt.Errorf("invalid repo URL: %w", err)
+		}
+		provider, apiBaseURL, owner, repoName, targetURL = parsed.Provider, parsed.APIBaseURL, parsed.Owner, parsed.Repo, repoURL
+	} else {
+		parsed, err := parseOrgURL(orgURL, providerOverride)
+		if err != nil {
+			return fmt.Errorf("invalid org URL: %w", err)
+		}
+		provider, apiBaseURL, owner, targetURL = parsed.Provider, parsed.APIBaseURL, parsed.OrgName, orgURL
 	}
 
-	token, err := readToken(parsed.Provider)
+	token, err := readToken(provider, anonymous)
 	if err != nil {
 		return err
 	}
@@ -140,16 +165,16 @@ func run() error {
 	defer stop()
 
 	var client scm.Client
-	switch parsed.Provider {
+	switch provider {
 	case scm.ProviderGitHub:
 		client, err = ghclient.NewClient(token)
 	case scm.ProviderGitea:
-		client, err = giteaclient.NewClient(parsed.APIBaseURL, token)
+		client, err = giteaclient.NewClient(apiBaseURL, token)
 	default:
-		return fmt.Errorf("unsupported provider %q (want %q or %q)", parsed.Provider, scm.ProviderGitHub, scm.ProviderGitea)
+		return fmt.Errorf("unsupported provider %q (want %q or %q)", provider, scm.ProviderGitHub, scm.ProviderGitea)
 	}
 	if err != nil {
-		return fmt.Errorf("build %s client: %w", parsed.Provider, err)
+		return fmt.Errorf("build %s client: %w", provider, err)
 	}
 
 	// A host that isn't github.com is assumed to be Gitea/Forgejo -- see
@@ -160,11 +185,22 @@ func run() error {
 	// error deep into the audit.
 	if v, ok := client.(scm.Validator); ok {
 		if err := v.Validate(ctx); err != nil {
-			return fmt.Errorf("could not confirm %s as the provider for %s: %w (pass --provider to override the inferred provider)", parsed.Provider, orgURL, err)
+			return fmt.Errorf("could not confirm %s as the provider for %s: %w (pass --provider to override the inferred provider)", provider, targetURL, err)
 		}
 	}
 
-	if exp, checkable, err := client.TokenExpiration(ctx); err != nil {
+	if anonymous {
+		// Wrap the client so every check that needs authentication reports
+		// Unknown instead of misreading anonymous 404s as verified
+		// negatives -- see scm.Anonymous's doc comment. Publicly readable
+		// checks (branches, CODEOWNERS, repo metadata, clones) pass
+		// through and still run.
+		client = scm.Anonymous(client)
+		fmt.Fprintln(os.Stderr, "note: running anonymously (no token) -- checks that require authentication will be reported as unknown")
+		if provider == scm.ProviderGitHub {
+			fmt.Fprintln(os.Stderr, "note: GitHub's unauthenticated API rate limit is 60 requests per hour per IP")
+		}
+	} else if exp, checkable, err := client.TokenExpiration(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not check token expiration:", err)
 	} else if !checkable {
 		fmt.Fprintln(os.Stderr, "note: this provider does not expose token expiration via its API; verify it manually")
@@ -172,14 +208,26 @@ func run() error {
 		fmt.Fprintln(os.Stderr, "warning: token has no expiration set")
 	}
 
-	// Listed once, up front, right after the client is ready: this is what
-	// lets the interactive secret/pipeline-scanning menus below offer
-	// real, currently-existing repo names for their "which repos" question
-	// instead of requiring them typed from memory, and the same list is
-	// then reused by collectRepoReports so the org isn't listed twice.
-	active, err := listActiveRepos(ctx, client, parsed.OrgName)
-	if err != nil {
-		return err
+	// The repo list is what the interactive secret/pipeline-scanning menus
+	// below offer real, currently-existing repo names from, and what
+	// collectRepoReports then reuses so the org isn't listed twice. In
+	// single-repo mode the target is explicit instead: one GetRepo call.
+	var active []scm.Repo
+	if repoMode {
+		fmt.Fprintln(os.Stderr, "fetching repo...")
+		r, err := client.GetRepo(ctx, owner, repoName)
+		if err != nil {
+			return err
+		}
+		if r.Archived {
+			fmt.Fprintln(os.Stderr, "note: this repo is archived; scanning it anyway")
+		}
+		active = []scm.Repo{*r}
+	} else {
+		active, err = listActiveRepos(ctx, client, owner)
+		if err != nil {
+			return err
+		}
 	}
 
 	if interactive {
@@ -201,7 +249,7 @@ func run() error {
 	// git availability above using this same, now-unchanged pol; the
 	// interactive path's check above used the policy file's on-disk
 	// defaults, so this re-checks in case the menu just turned scanning on
-	// interactively -- see the comment above runOrgAndPolicyMenu's call.
+	// interactively -- see the comment above runTargetAndPolicyMenu's call.
 	cloneBasedScanningEnabled := policy.SecretScanningEnabled(pol) || policy.PipelineScanningEnabled(pol)
 	var ws *clone.Workspace
 	if cloneBasedScanningEnabled {
@@ -220,12 +268,19 @@ func run() error {
 		}()
 	}
 
-	orgReport, err := collectOrgReport(ctx, client, parsed.OrgName, pol)
-	if err != nil {
-		return err
+	// Org-level checks only exist for an org scan; a single-repo run has
+	// no org, so the report's org section is omitted entirely (see
+	// report.Report.Org) rather than filled with unknowns.
+	var orgReport *report.OrgReport
+	if !repoMode {
+		o, err := collectOrgReport(ctx, client, owner, pol)
+		if err != nil {
+			return err
+		}
+		orgReport = &o
 	}
 
-	repoReports, err := collectRepoReports(ctx, client, parsed.OrgName, token, ws, pol, active, color)
+	repoReports, err := collectRepoReports(ctx, client, owner, token, ws, pol, active, color)
 	if err != nil {
 		return err
 	}
@@ -233,15 +288,21 @@ func run() error {
 	rpt := report.Report{
 		RunMetadata: report.RunMetadata{
 			Timestamp:        startedAt,
-			Org:              parsed.OrgName,
-			OrgURL:           orgURL,
-			Provider:         parsed.Provider,
+			Target:           report.TargetOrg,
+			Org:              owner,
+			OrgURL:           targetURL,
+			Provider:         provider,
 			PolicyFile:       policyPath,
+			Authenticated:    token != "",
 			SecretScanning:   pol.SecretScanning,
 			PipelineScanning: pol.PipelineScanning,
 		},
 		Org:   orgReport,
 		Repos: repoReports,
+	}
+	if repoMode {
+		rpt.RunMetadata.Target = report.TargetRepo
+		rpt.RunMetadata.Repo = repoName
 	}
 
 	if err := report.PrintSummary(os.Stderr, rpt, color); err != nil {
@@ -261,12 +322,19 @@ func colorEnabled() bool {
 
 // readToken returns provider's token env var if set (a fallback for
 // future CI use), or otherwise prompts for a PAT via masked stdin -- the
-// primary auth path. The token is never written to disk, logged, or
-// included in error messages. See CLAUDE.md's "Auth" section.
-func readToken(provider scm.Provider) (string, error) {
+// primary auth path. When anonymous is true, no token is used at all
+// (the env var is skipped too) and "" is returned: the caller builds an
+// unauthenticated client and wraps it in scm.Anonymous, which is only
+// meaningful for public targets. The token is never written to disk,
+// logged, or included in error messages. See CLAUDE.md's "Auth" section.
+func readToken(provider scm.Provider, anonymous bool) (string, error) {
 	envVar, prompt := "GITHUB_TOKEN", "GitHub token: "
 	if provider == scm.ProviderGitea {
 		envVar, prompt = "GITEA_TOKEN", "Gitea/Forgejo token: "
+	}
+
+	if anonymous {
+		return "", nil
 	}
 
 	if tok := os.Getenv(envVar); tok != "" {

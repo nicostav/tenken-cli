@@ -14,23 +14,51 @@ import (
 	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
 )
 
+// Target identifies what a run audited: an organization/owner (TargetOrg,
+// the default) or a single repository (TargetRepo, via --repo-url).
+type Target string
+
+const (
+	TargetOrg  Target = "org"
+	TargetRepo Target = "repo"
+)
+
 // Report is the full JSON output for one audit run.
 type Report struct {
-	RunMetadata RunMetadata  `json:"run_metadata"`
-	Org         OrgReport    `json:"org"`
-	Repos       []RepoReport `json:"repos"`
+	RunMetadata RunMetadata `json:"run_metadata"`
+
+	// Org is nil for a single-repo scan (TargetRepo) -- there is no org
+	// to check -- hence a pointer with omitempty rather than a zero-valued
+	// struct that would serialize as an empty object and read as "checked,
+	// nothing found".
+	Org   *OrgReport   `json:"org,omitempty"`
+	Repos []RepoReport `json:"repos"`
 }
 
 // RunMetadata records what produced this report.
 type RunMetadata struct {
 	Timestamp time.Time `json:"timestamp"`
 
-	// Org is the organization/owner name parsed out of the --org-url this
-	// run was given, e.g. "acme" from "https://git.example.com/acme".
+	// Target is what this run audited: TargetOrg or TargetRepo.
+	Target Target `json:"target"`
+
+	// Org is the organization/owner name parsed out of the target URL this
+	// run was given, e.g. "acme" from "https://git.example.com/acme" (org
+	// scan) or "https://github.com/acme/api" (repo scan).
 	Org string `json:"org"`
 
-	// OrgURL is the full --org-url value this run was given, unparsed.
+	// Repo is the repository name for a TargetRepo run, e.g. "api" from
+	// "https://github.com/acme/api". Empty for org scans.
+	Repo string `json:"repo,omitempty"`
+
+	// OrgURL is the full target URL value this run was given, unparsed
+	// (--org-url or --repo-url).
 	OrgURL string `json:"org_url"`
+
+	// Authenticated is false for an anonymous (no-token) run, e.g. a
+	// public-repo scan via --anonymous: checks that require authentication
+	// are reported as unknown in that mode -- see scm.Anonymous.
+	Authenticated bool `json:"authenticated"`
 
 	// Provider is which source-control platform OrgURL resolved to
 	// (scm.ProviderGitHub or scm.ProviderGitea), whether inferred from

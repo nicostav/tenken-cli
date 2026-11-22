@@ -74,14 +74,23 @@ func currentFirst[T comparable](current T, opts []huh.Option[T]) []huh.Option[T]
 	return ordered
 }
 
-// runOrgAndPolicyMenu drives the first part of the arrow-key interactive
-// menu used when tenken-cli is run with no CLI args: the --org-url value
-// and the --policy file the flag-based path requires. The policy file is
-// loaded here (not just its path resolved) so its secret_scanning and
-// pipeline_scanning values can be shown as defaults that this run can
-// still override -- unlike the flag-driven path in main.go, which always
-// uses the policy file's values as-is with no interactive override. Any
-// override applies only to this run, never written back to the file.
+// runTargetAndPolicyMenu drives the first part of the arrow-key
+// interactive menu used when tenken-cli is run with no CLI args: what to
+// audit (an organization/owner via --org-url, or a single repository via
+// --repo-url), whether to authenticate with a token, and the --policy file
+// the flag-based path requires. The policy file is loaded here (not just
+// its path resolved) so its secret_scanning and pipeline_scanning values
+// can be shown as defaults that this run can still override -- unlike the
+// flag-driven path in main.go, which always uses the policy file's values
+// as-is with no interactive override. Any override applies only to this
+// run, never written back to the file.
+//
+// The authenticate question is only offered for a single-repo target: an
+// org scan without a token can't even list the org's repos on most
+// providers, so asking there would just be a guaranteed failure later.
+// Choosing "no" maps to the flag-driven --anonymous mode: the run goes
+// out unauthenticated and checks that require a token report unknown (see
+// scm.Anonymous), which is only meaningful for a public repo.
 //
 // This deliberately stops short of asking about secret/pipeline scanning:
 // that's runSecretScanningMenu and runPipelineScanningMenu, called later
@@ -89,23 +98,42 @@ func currentFirst[T comparable](current T, opts []huh.Option[T]) []huh.Option[T]
 // available, so a "scan only specific repos" answer can be followed
 // immediately by "which ones" instead of a disconnected prompt after the
 // menu is done and a token's already been entered.
-func runOrgAndPolicyMenu() (orgURL, policyPath string, pol policy.Policy, err error) {
+func runTargetAndPolicyMenu() (orgURL, repoURL, policyPath string, useToken bool, pol policy.Policy, err error) {
 	policyFiles, err := yamlFilesIn(".")
 	if err != nil {
-		return "", "", policy.Policy{}, fmt.Errorf("discover policy files: %w", err)
+		return "", "", "", true, policy.Policy{}, fmt.Errorf("discover policy files: %w", err)
 	}
 
-	var policyChoice, manualPath string
+	var policyChoice, manualPath, orgURLInput, repoURLInput string
+	isRepo := false
+	useToken = true
 
 	groups := []*huh.Group{
+		huh.NewGroup(
+			huh.NewSelect[bool]().
+				Title("What do you want to audit?").
+				Value(&isRepo).
+				Options(currentFirst(isRepo, []huh.Option[bool]{
+					huh.NewOption("An organization / owner", false),
+					huh.NewOption("A single repository", true),
+				})...),
+		),
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Organization URL").
 				Description("The organization/owner's page URL -- GitHub, Gitea, or Forgejo.").
 				Placeholder("https://github.com/my-org").
 				Validate(huh.ValidateNotEmpty()).
-				Value(&orgURL),
-		),
+				Value(&orgURLInput),
+		).WithHideFunc(func() bool { return isRepo }),
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Repository URL").
+				Description("The repository's page URL, e.g. https://github.com/my-org/my-repo.").
+				Placeholder("https://github.com/my-org/my-repo").
+				Validate(huh.ValidateNotEmpty()).
+				Value(&repoURLInput),
+		).WithHideFunc(func() bool { return !isRepo }),
 	}
 
 	if len(policyFiles) > 0 {
@@ -158,9 +186,22 @@ func runOrgAndPolicyMenu() (orgURL, policyPath string, pol policy.Policy, err er
 
 	groups = append(groups, manualGroup)
 
+	// Only meaningful for a single-repo target -- see this function's doc
+	// comment. main.go maps useToken=false to anonymous mode.
+	groups = append(groups, huh.NewGroup(
+		huh.NewSelect[bool]().
+			Title("Authenticate with a personal access token?").
+			Description("No = anonymous scan of a public repo; checks needing a token report unknown.").
+			Value(&useToken).
+			Options(currentFirst(useToken, []huh.Option[bool]{
+				huh.NewOption("Yes, I'll enter a token", true),
+				huh.NewOption("No, scan anonymously", false),
+			})...),
+	).WithHideFunc(func() bool { return !isRepo }))
+
 	form := huh.NewForm(groups...).WithTheme(tenkenTheme())
 	if err := form.Run(); err != nil {
-		return "", "", policy.Policy{}, fmt.Errorf("run menu: %w", err)
+		return "", "", "", true, policy.Policy{}, fmt.Errorf("run menu: %w", err)
 	}
 
 	if policyChoice == policyManualOption {
@@ -171,17 +212,23 @@ func runOrgAndPolicyMenu() (orgURL, policyPath string, pol policy.Policy, err er
 
 	pol, err = policy.Load(policyPath)
 	if err != nil {
-		return "", "", policy.Policy{}, fmt.Errorf("load policy: %w", err)
+		return "", "", "", true, policy.Policy{}, fmt.Errorf("load policy: %w", err)
 	}
 
-	return orgURL, policyPath, pol, nil
+	if isRepo {
+		repoURL = repoURLInput
+	} else {
+		orgURL = orgURLInput
+	}
+
+	return orgURL, repoURL, policyPath, useToken, pol, nil
 }
 
 // runSecretScanningMenu prompts for secret_scanning.mode, which repos to
 // scan when mode ends up "marked", the full/shallow clone depth, and which
 // betterleaks rule IDs to ignore, pre-filled from pol's values loaded from
 // the policy file, and writes whatever the operator confirms back into
-// pol -- see runOrgAndPolicyMenu's doc comment on why this override is
+// pol -- see runTargetAndPolicyMenu's doc comment on why this override is
 // interactive-only and never persisted.
 //
 // repoNames is the org's actual, currently-existing non-archived repos

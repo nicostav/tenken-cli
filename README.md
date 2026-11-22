@@ -53,6 +53,7 @@ repo: sample-payments-api
 
 - [Usage](#usage)
 - [Providers](#providers)
+- [Public repo scanning without a token](#public-repo-scanning-without-a-token)
 - [Required PAT permissions](#required-pat-permissions)
 - [Policy configuration](#policy-configuration)
 - [Clone-based scanning](#clone-based-scanning)
@@ -81,9 +82,19 @@ tenken-cli --org-url https://github.com/my-org --policy policy.yaml
 tenken-cli --org-url https://git.example.com/my-org --policy policy.yaml
 ```
 
-Either way you're prompted for a personal access token (masked input;
-`GITHUB_TOKEN`/`GITEA_TOKEN` work as non-interactive fallbacks, matching
-the inferred/overridden provider). If the token has no expiration set on
+To audit a single repository instead of a whole organization, pass
+`--repo-url` (mutually exclusive with `--org-url`) -- see
+[Public repo scanning without a token](#public-repo-scanning-without-a-token)
+below for running that without a token at all:
+
+```
+tenken-cli --repo-url https://github.com/my-org/my-repo --policy policy.yaml
+tenken-cli --repo-url https://github.com/my-org/my-repo --policy policy.yaml --anonymous
+```
+
+Unless `--anonymous` is passed, you're prompted for a personal access
+token (masked input; `GITHUB_TOKEN`/`GITEA_TOKEN` work as non-interactive
+fallbacks, matching the inferred/overridden provider). If the token has no expiration set on
 GitHub, you get a warning — not a hard stop, since expiration is a
 property of the token itself and can't be enforced by the tool. Gitea and
 Forgejo access tokens have no expiration concept the API exposes at all,
@@ -121,6 +132,46 @@ sub-checks (`require_code_owner_reviews`, `allow_force_pushes`,
 `allow_deletions`) are `not_applicable` on Gitea/Forgejo too, whose branch
 protection model has no matching fields; see `internal/gitea`'s package
 doc comment for the full mapping and reasoning.
+
+
+## Public repo scanning without a token
+
+A single **public** repository can be scanned without any token at all:
+
+```
+tenken-cli --repo-url https://github.com/my-org/my-repo --policy policy.yaml --anonymous
+```
+
+(Interactively, choosing "a single repository" as the target adds a
+"authenticate with a token?" question where "no" means the same thing.)
+The `--anonymous` flag uses no credential at all — not even a
+`GITHUB_TOKEN`/`GITEA_TOKEN` env var — and the run talks to the API
+unauthenticated and clones the repo without credentials, both of which
+work for public repos.
+
+What that can and can't see:
+
+- **Still checked for real:** branch listing, CODEOWNERS presence, basic
+  repo metadata (archived, allow_forking), and both clone-based scans
+  (secret scanning, pipeline scanning) — all public on a public repo.
+- **Reported `unknown`** (never silently passed or failed): branch
+  protection, default workflow permissions, environments, secret/variable
+  names, security-feature statuses, and — on GitHub — the org-level
+  fields, since those endpoints require admin access even on public repos.
+  Anonymously GitHub answers many of them with 404, which for an
+  authenticated caller means "verified: not configured"; the tool
+  deliberately does not read it that way without a token.
+- **Skipped entirely:** all org-level checks — a single-repo run has no
+  org, so the report's `org` section is omitted rather than filled with
+  unknowns.
+
+Two practical caveats for anonymous runs: GitHub's unauthenticated API
+rate limit is 60 requests/hour per IP (a warning is printed), and a
+private repo simply fails the run at the initial repo lookup (providers
+report "not public" as 404).
+
+The JSON report records the mode in `run_metadata`: `target: "repo"`,
+`repo: <name>`, and `authenticated: false`.
 
 
 ## Required PAT permissions
@@ -210,9 +261,12 @@ other than the PAT you supplied at the prompt.
 
 ## Output
 
-Every run produces a JSON report containing run metadata (timestamp, org,
-org URL, provider, policy file used), org-level settings and findings, and
-a per-repo array with both raw collected values and evaluated findings.
+Every run produces a JSON report containing run metadata (timestamp,
+target — `org` or `repo` —, org/owner, repo name for repo scans, target
+URL, provider, policy file used, whether the run was authenticated),
+org-level settings and findings (org scans only; omitted for repo scans),
+and a per-repo array with both raw collected values and evaluated
+findings.
 Any field that couldn't be verified due to insufficient token scope is
 represented explicitly as `"unknown"` rather than omitted or defaulted to
 a boolean — see [Required PAT permissions](#required-pat-permissions). A

@@ -47,12 +47,9 @@ type parsedOrgURL struct {
 // message, not surface as a confusing per-check error deep into the
 // audit.
 func parseOrgURL(rawURL string, providerOverride scm.Provider) (parsedOrgURL, error) {
-	u, err := url.Parse(rawURL)
+	u, provider, apiBaseURL, err := parseProviderAndBase(rawURL, providerOverride)
 	if err != nil {
-		return parsedOrgURL{}, fmt.Errorf("parse org URL: %w", err)
-	}
-	if u.Scheme == "" || u.Host == "" {
-		return parsedOrgURL{}, fmt.Errorf("org URL must be a full URL including scheme and host, e.g. https://github.com/my-org")
+		return parsedOrgURL{}, err
 	}
 
 	trimmed := strings.Trim(u.Path, "/")
@@ -61,6 +58,56 @@ func parseOrgURL(rawURL string, providerOverride scm.Provider) (parsedOrgURL, er
 	}
 	segments := strings.Split(trimmed, "/")
 	orgName := segments[len(segments)-1]
+
+	return parsedOrgURL{Provider: provider, APIBaseURL: apiBaseURL, OrgName: orgName}, nil
+}
+
+// parsedRepoURL is what the rest of the program needs out of a --repo-url
+// value: which provider it points at, that provider's API base (only
+// meaningful for Gitea/Forgejo -- GitHub always uses api.github.com), and
+// the owner and repo name to audit.
+type parsedRepoURL struct {
+	Provider   scm.Provider
+	APIBaseURL string
+	Owner      string
+	Repo       string
+}
+
+// parseRepoURL parses rawURL (e.g. "https://github.com/acme/api" or
+// "https://git.example.com/acme/api") into its provider, API base, owner,
+// and repo name. Unlike an org URL, a repo URL always has exactly two
+// path segments (<owner>/<repo>) on both GitHub and Gitea/Forgejo -- any
+// other segment count is rejected rather than guessed at, since e.g.
+// Forgejo's own multi-segment page URLs (see parseOrgURL's doc comment)
+// are not repo URLs.
+func parseRepoURL(rawURL string, providerOverride scm.Provider) (parsedRepoURL, error) {
+	u, provider, apiBaseURL, err := parseProviderAndBase(rawURL, providerOverride)
+	if err != nil {
+		return parsedRepoURL{}, err
+	}
+
+	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(segments) != 2 || segments[0] == "" || segments[1] == "" {
+		return parsedRepoURL{}, fmt.Errorf("repo URL must have exactly two path segments (<owner>/<repo>), e.g. %s://%s/my-org/my-repo", u.Scheme, u.Host)
+	}
+
+	return parsedRepoURL{Provider: provider, APIBaseURL: apiBaseURL, Owner: segments[0], Repo: segments[1]}, nil
+}
+
+// parseProviderAndBase validates that rawURL is a full URL with scheme and
+// host, infers the provider from its host (unless providerOverride is
+// non-empty -- see parseOrgURL's doc comment for why that inference can be
+// wrong and --provider exists), and computes the provider's API base (only
+// meaningful for Gitea/Forgejo; empty for GitHub, which always uses
+// api.github.com). Shared by parseOrgURL and parseRepoURL.
+func parseProviderAndBase(rawURL string, providerOverride scm.Provider) (*url.URL, scm.Provider, string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("parse URL: %w", err)
+	}
+	if u.Scheme == "" || u.Host == "" {
+		return nil, "", "", fmt.Errorf("URL must be a full URL including scheme and host, e.g. https://github.com/my-org")
+	}
 
 	provider := providerOverride
 	if provider == "" {
@@ -71,9 +118,9 @@ func parseOrgURL(rawURL string, providerOverride scm.Provider) (parsedOrgURL, er
 		}
 	}
 
-	result := parsedOrgURL{Provider: provider, OrgName: orgName}
+	apiBaseURL := ""
 	if provider == scm.ProviderGitea {
-		result.APIBaseURL = u.Scheme + "://" + u.Host + "/api/v1"
+		apiBaseURL = u.Scheme + "://" + u.Host + "/api/v1"
 	}
-	return result, nil
+	return u, provider, apiBaseURL, nil
 }

@@ -40,8 +40,15 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 		_, err = fmt.Fprintf(w, format, args...)
 	}
 
-	printf("%s %s\n", c.bold("tenken-cli audit:"), r.RunMetadata.Org)
+	if r.RunMetadata.Target == TargetRepo {
+		printf("%s %s/%s\n", c.bold("tenken-cli audit:"), r.RunMetadata.Org, r.RunMetadata.Repo)
+	} else {
+		printf("%s %s\n", c.bold("tenken-cli audit:"), r.RunMetadata.Org)
+	}
 	printf("provider: %s\n", r.RunMetadata.Provider)
+	if !r.RunMetadata.Authenticated {
+		printf("auth: anonymous (no token) -- checks requiring authentication are reported as unknown\n")
+	}
 	printf("policy: %s\n", r.RunMetadata.PolicyFile)
 	printf("run at: %s\n\n", r.RunMetadata.Timestamp.Format(time.RFC3339))
 
@@ -50,17 +57,18 @@ func PrintSummary(w io.Writer, r Report, color bool) error {
 	// (org_actions_permissions, org.default_repository_permission,
 	// org.require_two_factor_authentication), and repeating them as a
 	// separate block just duplicated the same information twice at the
-	// top of every run.
+	// top of every run. A single-repo scan has no org section at all.
+	if r.Org != nil {
+		if oc := r.Org.OutsideCollaborators; oc != nil {
+			printf("Outside collaborators: %s\n\n", settingValue(fmt.Sprintf("%d", oc.Count), oc.Unknown, oc.UnknownReason))
+		}
 
-	if oc := r.Org.OutsideCollaborators; oc != nil {
-		printf("Outside collaborators: %s\n\n", settingValue(fmt.Sprintf("%d", oc.Count), oc.Unknown, oc.UnknownReason))
-	}
-
-	printf("Findings:\n")
-	for _, f := range r.Org.Findings {
-		printf("  %s %s\n", c.badge(f.Status), f.Check)
-		if f.Detail != "" {
-			printf("%s%s\n", detailIndent, f.Detail)
+		printf("Findings:\n")
+		for _, f := range r.Org.Findings {
+			printf("  %s %s\n", c.badge(f.Status), f.Check)
+			if f.Detail != "" {
+				printf("%s%s\n", detailIndent, f.Detail)
+			}
 		}
 	}
 
