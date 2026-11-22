@@ -31,7 +31,12 @@ type Client struct {
 var _ scm.Client = (*Client)(nil)
 
 // NewClient builds a Client authenticated with token against apiBaseURL
-// (the instance's API root, e.g. "https://git.example.com/api/v1").
+// (the instance's API root, e.g. "https://git.example.com/api/v1"). An
+// empty token builds an unauthenticated client (no Authorization header on
+// any request), which can only read public resources -- that is the
+// anonymous single-public-repo scan mode; callers wrap the result in
+// scm.Anonymous so auth-gated checks report Unknown rather than misreading
+// anonymous 404s (see internal/scm/anonymous.go).
 func NewClient(apiBaseURL, token string) (*Client, error) {
 	if apiBaseURL == "" {
 		return nil, fmt.Errorf("gitea api base URL is empty")
@@ -78,7 +83,11 @@ func (c *Client) get(ctx context.Context, path string, out any) (*http.Response,
 	if err != nil {
 		return nil, fmt.Errorf("build request for %s: %w", path, err)
 	}
-	req.Header.Set("Authorization", "token "+c.token)
+	// Empty token means an anonymous run (public resources only) -- the
+	// header is omitted entirely rather than sent empty. See NewClient.
+	if c.token != "" {
+		req.Header.Set("Authorization", "token "+c.token)
+	}
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.hc.Do(req)

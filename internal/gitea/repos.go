@@ -41,3 +41,19 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]scm.Repo, error) 
 	}
 	return all, nil
 }
+
+// GetRepo fetches a single repository owner/repo -- the explicit target of
+// a single-repo scan, where a 404 (including "not public") is a hard
+// failure, not an Unknown result. Works unauthenticated for public repos.
+func (c *Client) GetRepo(ctx context.Context, owner, repo string) (*scm.Repo, error) {
+	var gr giteaRepo
+	path := fmt.Sprintf("/repos/%s/%s", url.PathEscape(owner), url.PathEscape(repo))
+	if _, err := c.get(ctx, path, &gr); err != nil {
+		return nil, fmt.Errorf("get repo %s/%s: %w", owner, repo, err)
+	}
+	return &scm.Repo{
+		Name:     gr.Name,
+		Archived: gr.Archived,
+		CloneURL: gr.CloneURL,
+	}, nil
+}

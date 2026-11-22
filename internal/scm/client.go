@@ -42,6 +42,14 @@ type Client interface {
 	// is a hard prerequisite failure, not a per-check "couldn't verify".
 	ListRepos(ctx context.Context, org string) ([]Repo, error)
 
+	// GetRepo fetches a single repository owner/repo. Used by the
+	// single-repo scan mode instead of ListRepos, where the target is
+	// explicit. A 404 is a plain error, not an Unknown result: the repo
+	// being scanned is the run's explicit target, so "not found" (which
+	// is also how providers report a repo that isn't public) is a hard
+	// prerequisite failure.
+	GetRepo(ctx context.Context, owner, repo string) (*Repo, error)
+
 	// ListBranches lists every branch name in owner/repo, across all pages.
 	ListBranches(ctx context.Context, owner, repo string) (*BranchList, error)
 

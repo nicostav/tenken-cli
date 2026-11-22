@@ -19,9 +19,17 @@ type Client struct {
 
 var _ scm.Client = (*Client)(nil)
 
-// NewClient builds a Client authenticated with token.
+// NewClient builds a Client authenticated with token. An empty token
+// builds an unauthenticated client instead, which can only read public
+// resources -- that is the anonymous single-public-repo scan mode; callers
+// wrap the result in scm.Anonymous so auth-gated checks report Unknown
+// rather than misreading anonymous 404s (see internal/scm/anonymous.go).
 func NewClient(token string) (*Client, error) {
-	gh, err := gogithub.NewClient(gogithub.WithAuthToken(token))
+	var opts []gogithub.ClientOptionsFunc
+	if token != "" {
+		opts = append(opts, gogithub.WithAuthToken(token))
+	}
+	gh, err := gogithub.NewClient(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("build github client: %w", err)
 	}

@@ -90,6 +90,13 @@ func EvaluateSecurityFeatures(repo scm.Repo, p Policy) []Finding {
 	const enabled = "enabled"
 
 	check := func(name string, status string, required bool) Finding {
+		if repo.SecurityFeaturesUnknown {
+			return Finding{
+				Check:  name,
+				Status: StatusUnknown,
+				Detail: fmt.Sprintf("could not read security feature status: %s", repo.SecurityFeaturesUnknownReason),
+			}
+		}
 		if !repo.SecurityFeaturesKnown {
 			return Finding{
 				Check:  name,

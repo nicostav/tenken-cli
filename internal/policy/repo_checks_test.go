@@ -162,4 +162,24 @@ func TestEvaluateSecurityFeatures(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("statuses the provider has but this run couldn't see are unknown, never failed on the empty value", func(t *testing.T) {
+		// e.g. an anonymous no-token run: GitHub hides security_and_analysis
+		// from non-admin viewers even on public repos, so the statuses come
+		// back empty -- that must not read as "disabled".
+		repo := scm.Repo{
+			SecurityFeaturesKnown:         true,
+			SecurityFeaturesUnknown:       true,
+			SecurityFeaturesUnknownReason: "requires an authenticated token",
+		}
+		findings := EvaluateSecurityFeatures(repo, pol)
+		if len(findings) != 4 {
+			t.Fatalf("got %d findings, want 4", len(findings))
+		}
+		for _, f := range findings {
+			if f.Status != StatusUnknown {
+				t.Errorf("check %s: status = %q, want unknown", f.Check, f.Status)
+			}
+		}
+	})
 }

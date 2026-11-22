@@ -9,6 +9,24 @@ import (
 	"git.disroot.org/nicostav/tenken-cli/internal/scm"
 )
 
+// repoFromAPI maps a go-github Repository onto the collection layer's
+// provider-agnostic Repo, shared by ListRepos and GetRepo.
+func repoFromAPI(r *gogithub.Repository) scm.Repo {
+	sa := r.GetSecurityAndAnalysis()
+	return scm.Repo{
+		Name:                               r.GetName(),
+		Archived:                           r.GetArchived(),
+		AllowForking:                       r.GetAllowForking(),
+		AllowForkingKnown:                  true,
+		CloneURL:                           r.GetCloneURL(),
+		SecretScanningStatus:               sa.GetSecretScanning().GetStatus(),
+		SecretScanningPushProtectionStatus: sa.GetSecretScanningPushProtection().GetStatus(),
+		AdvancedSecurityStatus:             sa.GetAdvancedSecurity().GetStatus(),
+		DependabotSecurityUpdatesStatus:    sa.GetDependabotSecurityUpdates().GetStatus(),
+		SecurityFeaturesKnown:              true,
+	}
+}
+
 // ListRepos lists every repository in org, across all pages. Unlike the
 // per-check collection functions, a 403 here is returned as a plain error
 // rather than an Unknown result: without the repo list there is no way to
@@ -27,19 +45,7 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]scm.Repo, error) 
 			return nil, fmt.Errorf("list repos for org %s: %w", org, err)
 		}
 		for _, r := range repos {
-			sa := r.GetSecurityAndAnalysis()
-			all = append(all, scm.Repo{
-				Name:                               r.GetName(),
-				Archived:                           r.GetArchived(),
-				AllowForking:                       r.GetAllowForking(),
-				AllowForkingKnown:                  true,
-				CloneURL:                           r.GetCloneURL(),
-				SecretScanningStatus:               sa.GetSecretScanning().GetStatus(),
-				SecretScanningPushProtectionStatus: sa.GetSecretScanningPushProtection().GetStatus(),
-				AdvancedSecurityStatus:             sa.GetAdvancedSecurity().GetStatus(),
-				DependabotSecurityUpdatesStatus:    sa.GetDependabotSecurityUpdates().GetStatus(),
-				SecurityFeaturesKnown:              true,
-			})
+			all = append(all, repoFromAPI(r))
 		}
 		if resp.NextPage == 0 {
 			break
@@ -47,4 +53,16 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]scm.Repo, error) 
 		opts.Page = resp.NextPage
 	}
 	return all, nil
+}
+
+// GetRepo fetches a single repository owner/repo -- the explicit target of
+// a single-repo scan, where a 404 (including "not public") is a hard
+// failure, not an Unknown result. Works unauthenticated for public repos.
+func (c *Client) GetRepo(ctx context.Context, owner, repo string) (*scm.Repo, error) {
+	r, _, err := c.gh.Repositories.Get(ctx, owner, repo)
+	if err != nil {
+		return nil, fmt.Errorf("get repo %s/%s: %w", owner, repo, err)
+	}
+	out := repoFromAPI(r)
+	return &out, nil
 }

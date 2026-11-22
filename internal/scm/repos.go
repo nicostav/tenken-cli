@@ -38,6 +38,20 @@ type Repo struct {
 	// must treat every security_features.* policy check as not
 	// applicable rather than evaluating an empty status as "disabled".
 	SecurityFeaturesKnown bool
+
+	// SecurityFeaturesUnknown is true when the provider's API does carry
+	// the security-feature statuses (SecurityFeaturesKnown=true) but this
+	// particular run couldn't see them -- e.g. an anonymous no-token run:
+	// GitHub only includes security_and_analysis in the repo object for
+	// viewers with admin access, even on public repos, so anonymously the
+	// field comes back absent and an empty status must NOT be evaluated as
+	// "disabled". Distinct from SecurityFeaturesKnown=false, which means
+	// the provider has no such fields at all. The four Status fields above
+	// are meaningless when this is true; callers must report every
+	// security_features.* check as unknown, not not_applicable or a
+	// pass/fail on the empty value.
+	SecurityFeaturesUnknown       bool
+	SecurityFeaturesUnknownReason string
 }
 
 // BranchList is the collection layer's view of a repository's branches.
