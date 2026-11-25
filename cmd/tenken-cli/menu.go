@@ -501,8 +501,11 @@ func removeString(items []string, s string) []string {
 	return out
 }
 
-// yamlFilesIn lists *.yaml/*.yml files in dir, to offer as menu choices
-// alongside "enter path manually".
+// yamlFilesIn lists the non-hidden *.yaml/*.yml files in dir, to offer as
+// menu choices alongside "enter path manually". filepath.Glob's "*" matches
+// dotfiles too (unlike a shell glob), so without the filter a repo's
+// .goreleaser.yaml would be offered as a policy file -- and, sorting
+// first, would be the picker's default selection.
 func yamlFilesIn(dir string) ([]string, error) {
 	var files []string
 	for _, pattern := range []string{"*.yaml", "*.yml"} {
@@ -510,7 +513,11 @@ func yamlFilesIn(dir string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, matches...)
+		for _, m := range matches {
+			if !strings.HasPrefix(filepath.Base(m), ".") {
+				files = append(files, m)
+			}
+		}
 	}
 	sort.Strings(files)
 	return files, nil

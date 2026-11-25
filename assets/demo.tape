@@ -36,10 +36,7 @@ Sleep 200ms
 Enter
 Sleep 400ms
 
-# Policy file -> example-policy.yml (skip dotfiles like .goreleaser.yaml,
-# which sort first in the picker)
-Down
-Sleep 300ms
+# Policy file -> example-policy.yml (first entry; dotfiles are skipped)
 Enter
 Sleep 400ms
 
