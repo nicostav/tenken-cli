@@ -5,7 +5,7 @@ import (
 	"path"
 	"slices"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // SelectBranches returns the subset of names matching any of p's

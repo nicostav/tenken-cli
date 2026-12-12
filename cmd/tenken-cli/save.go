@@ -7,7 +7,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/report"
+	"github.com/nicostav/tenken-cli/internal/report"
 )
 
 // promptSaveReport asks whether to save rpt as a JSON file in the current

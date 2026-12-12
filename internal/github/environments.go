@@ -7,7 +7,7 @@ import (
 
 	gogithub "github.com/google/go-github/v90/github"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // ListEnvironments lists every environment in owner/repo, across all pages.

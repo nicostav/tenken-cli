@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
+	"github.com/nicostav/tenken-cli/internal/pipelines"
 )
 
 func TestShouldScanRepoForPipelines(t *testing.T) {

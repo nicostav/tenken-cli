@@ -1,4 +1,4 @@
-module git.disroot.org/nicostav/tenken-cli
+module github.com/nicostav/tenken-cli
 
 go 1.26.0
 

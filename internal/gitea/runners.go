@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // giteaRunner mirrors the fields this tool uses from Forgejo's ActionRunner

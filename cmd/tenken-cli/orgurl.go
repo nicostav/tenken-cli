@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // parsedOrgURL is what the rest of the program needs out of a --org-url

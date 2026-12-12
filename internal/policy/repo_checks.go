@@ -3,7 +3,7 @@ package policy
 import (
 	"fmt"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateRepoSettings checks a collected repo's forking setting and

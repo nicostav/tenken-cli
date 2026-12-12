@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
-	"git.disroot.org/nicostav/tenken-cli/internal/report"
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/report"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // collectOrgReport runs every org-level check against org and evaluates

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // pageLimit is the page size used for every paginated list call. Gitea/

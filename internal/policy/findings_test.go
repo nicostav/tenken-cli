@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 func TestEvaluateOrgActionsPermissions(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/policy"
 )
 
 // maxRepoPickerHeight caps the secret/pipeline-scanning repo pickers'

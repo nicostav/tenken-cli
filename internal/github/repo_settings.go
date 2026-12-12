@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // codeownersPaths are the locations GitHub itself checks for a CODEOWNERS

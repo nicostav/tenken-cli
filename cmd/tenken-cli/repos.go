@@ -8,12 +8,12 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/clone"
-	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
-	"git.disroot.org/nicostav/tenken-cli/internal/report"
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
+	"github.com/nicostav/tenken-cli/internal/clone"
+	"github.com/nicostav/tenken-cli/internal/pipelines"
+	"github.com/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/report"
+	"github.com/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/secrets"
 )
 
 // defaultCloneScanTimeout bounds a single repo's clone plus whichever of
