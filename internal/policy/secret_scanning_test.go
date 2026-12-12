@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
+	"github.com/nicostav/tenken-cli/internal/secrets"
 )
 
 func TestShouldScanRepo(t *testing.T) {

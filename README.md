@@ -10,11 +10,11 @@ outcome, so "couldn't verify" never reads as "compliant".
 
 ## Install
 
-Download a binary from the [releases page](https://git.disroot.org/nicostav/tenken-cli/releases)
+Download a binary from the [releases page](https://github.com/nicostav/tenken-cli/releases)
 (Linux, macOS, Windows × amd64/arm64), or build from source:
 
 ```console
-git clone https://git.disroot.org/nicostav/tenken-cli.git
+git clone https://github.com/nicostav/tenken-cli.git
 cd tenken-cli
 make build   # compiles ./bin/tenken-cli inside Docker — no local Go toolchain needed
 ```

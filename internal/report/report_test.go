@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // TestReportJSONShape pins the report's wire format for both scan targets:

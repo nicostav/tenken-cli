@@ -1,7 +1,7 @@
 # .goreleaser.yaml
 #
-# Builds tenken-cli for release and publishes it as a Forgejo (Gitea-
-# compatible) release on git.disroot.org. Run by the Woodpecker release
+# Builds tenken-cli for release and publishes it as a GitHub release on
+# github.com/nicostav/tenken-cli. Run by the Woodpecker release
 # pipeline (.woodpecker/release.yml) on every version tag push -- see
 # CLAUDE.md, "Release pipeline".
 version: 2
@@ -61,10 +61,6 @@ checksum:
   name_template: checksums.txt
 
 release:
-  gitea:
+  github:
     owner: nicostav
     name: tenken-cli
-
-gitea_urls:
-  api: https://git.disroot.org/api/v1
-  download: https://git.disroot.org

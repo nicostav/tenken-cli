@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // codeownersPaths are the locations checked for a CODEOWNERS file, same

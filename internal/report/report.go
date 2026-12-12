@@ -8,10 +8,10 @@ import (
 	"io"
 	"time"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
+	"github.com/nicostav/tenken-cli/internal/pipelines"
+	"github.com/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/secrets"
 )
 
 // Target identifies what a run audited: an organization/owner (TargetOrg,

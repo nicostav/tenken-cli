@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
+	"github.com/nicostav/tenken-cli/internal/secrets"
 )
 
 // ShouldScanRepo reports whether repoName is in scope for secret scanning

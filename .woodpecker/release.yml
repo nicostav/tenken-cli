@@ -4,10 +4,11 @@
 # cross-platform binaries via goreleaser. See CLAUDE.md, "Release
 # pipeline", and .goreleaser.yaml.
 #
-# Requires a Woodpecker secret "gitea_token": a fine-grained PAT scoped to
-# this repo with Repository: Contents: Write, used by goreleaser to
-# create the Forgejo release and upload assets. Register it in the
-# Woodpecker repo settings -- never commit it.
+# Requires a Woodpecker secret "github_token": a fine-grained GitHub PAT
+# scoped to this repo with Repository permissions > Contents: Read and
+# write, used by goreleaser to create the GitHub release and upload
+# assets. Register it in the Woodpecker repo settings (event: tag only) --
+# never commit it.
 when:
   - event: tag
     ref: refs/tags/v*
@@ -31,5 +32,5 @@ steps:
     commands:
       - goreleaser release --clean
     environment:
-      GITEA_TOKEN:
-        from_secret: gitea_token
+      GITHUB_TOKEN:
+        from_secret: github_token

@@ -3,9 +3,9 @@ package policy
 import (
 	"fmt"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
+	"github.com/nicostav/tenken-cli/internal/pipelines"
+	"github.com/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/secrets"
 )
 
 // Status is the outcome of evaluating one policy check against collected

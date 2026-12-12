@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/url"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // giteaRepo mirrors the fields this tool uses from Forgejo's Repository

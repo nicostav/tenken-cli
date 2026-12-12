@@ -42,6 +42,6 @@ CI (Woodpecker) runs gofmt, golangci-lint, and `go test ./...` on every push
 and PR — see `.woodpecker/ci.yml`. Tagging `v*` triggers
 `.woodpecker/release.yml`, which re-runs those checks and publishes
 cross-compiled binaries as a release on
-[git.disroot.org](https://git.disroot.org/nicostav/tenken-cli/releases) via
+[GitHub](https://github.com/nicostav/tenken-cli/releases) via
 goreleaser (`.goreleaser.yaml`). `THIRD_PARTY_LICENSES.md` must be current
 before tagging — regenerate it with `make licenses`.

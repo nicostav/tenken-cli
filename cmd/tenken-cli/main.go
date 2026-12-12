@@ -17,12 +17,12 @@ import (
 	"github.com/rs/zerolog"
 	"golang.org/x/term"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/clone"
-	giteaclient "git.disroot.org/nicostav/tenken-cli/internal/gitea"
-	ghclient "git.disroot.org/nicostav/tenken-cli/internal/github"
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
-	"git.disroot.org/nicostav/tenken-cli/internal/report"
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/clone"
+	giteaclient "github.com/nicostav/tenken-cli/internal/gitea"
+	ghclient "github.com/nicostav/tenken-cli/internal/github"
+	"github.com/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/report"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 func init() {

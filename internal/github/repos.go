@@ -6,7 +6,7 @@ import (
 
 	gogithub "github.com/google/go-github/v90/github"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // repoFromAPI maps a go-github Repository onto the collection layer's

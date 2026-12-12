@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
-	"git.disroot.org/nicostav/tenken-cli/internal/policy"
-	"git.disroot.org/nicostav/tenken-cli/internal/secrets"
+	"github.com/nicostav/tenken-cli/internal/pipelines"
+	"github.com/nicostav/tenken-cli/internal/policy"
+	"github.com/nicostav/tenken-cli/internal/secrets"
 )
 
 // secretScanCheck is policy.EvaluateSecretScan's check name -- matched here

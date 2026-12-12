@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // checkOrgAccess makes a minimal, cheap call to confirm org exists and

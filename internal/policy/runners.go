@@ -3,7 +3,7 @@ package policy
 import (
 	"fmt"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateRunners checks each of an org's collected self-hosted runners

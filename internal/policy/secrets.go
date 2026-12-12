@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // EvaluateSecretNames checks a collected repo's Actions secret/variable

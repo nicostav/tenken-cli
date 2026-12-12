@@ -1,5 +1,5 @@
 # Runs on every push and pull request, on any branch. This is the fast
-# feedback loop -- the actual "must pass before merge" gate is a Forgejo
+# feedback loop -- the actual "must pass before merge" gate is a GitHub
 # branch protection rule on main that requires these checks, not the
 # trigger scoping here. See CLAUDE.md, "Release pipeline".
 when:

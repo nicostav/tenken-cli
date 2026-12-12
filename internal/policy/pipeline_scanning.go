@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/pipelines"
+	"github.com/nicostav/tenken-cli/internal/pipelines"
 )
 
 // ShouldScanRepoForPipelines reports whether repoName is in scope for

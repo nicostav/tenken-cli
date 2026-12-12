@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"git.disroot.org/nicostav/tenken-cli/internal/scm"
+	"github.com/nicostav/tenken-cli/internal/scm"
 )
 
 // GetOrgActionsPermissions always reports NotApplicable: Forgejo has no

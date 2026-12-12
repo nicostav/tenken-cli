@@ -7,7 +7,7 @@
 
 DEV_IMAGE     := tenken-cli-dev:local
 LINT_IMAGE    := golangci/golangci-lint:latest
-MODULE_PATH   := git.disroot.org/nicostav/tenken-cli
+MODULE_PATH   := github.com/nicostav/tenken-cli
 BIN_NAME      := tenken-cli
 GOCACHE_VOL   := tenken-gocache
 GOMOD_VOL     := tenken-gomod
