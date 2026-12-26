@@ -4,6 +4,7 @@ Everything runs in Docker — no local Go toolchain, and no build artifacts
 left on the host beyond a binary you explicitly ask for:
 
 ```console
+make deps           # fill the Go module cache (build/test/lint run this first)
 make build          # compile ./bin/tenken-cli
 make run ARGS="--org-url https://github.com/my-org --policy policy.yaml"
 make test           # go test ./...
