@@ -187,7 +187,7 @@ copied out when wanted.
   depend on it automatically. Bump the pinned Delve version and/or `GO_VERSION` build
   arg deliberately (see comments in the file) rather than switching either
   to a floating "latest" tag, to keep dev builds reproducible.
-- A `Makefile` (repo root) wraps all of the above as `make build`, `make
+- A `Makefile` (repo root) wraps all of the above as `make deps`, `make build`, `make
   run ARGS="..."`, `make debug`, `make test`, `make lint`, `make fmt`,
   `make tidy`, `make clean`, `make clean-volumes`, `make clean-image` —
   this is the canonical entrypoint. Use these targets rather than

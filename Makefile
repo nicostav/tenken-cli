@@ -50,7 +50,7 @@ DOCKER_GO_RUN_LIVE := docker run --rm $(DOCKER_NET_LIVE) \
 
 GO_LICENSES_VERSION := v2.0.1
 
-.PHONY: dev-image build run debug test lint fmt tidy licenses clean clean-volumes clean-image help
+.PHONY: dev-image deps build run debug test lint fmt tidy licenses clean clean-volumes clean-image help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -59,7 +59,14 @@ help: ## Show this help
 dev-image: ## Build the local dev/debug image (Go toolchain + Delve pre-installed)
 	docker build -f Dockerfile.dev -t $(DEV_IMAGE) .
 
-build: dev-image ## Compile a dev binary to ./bin/tenken-cli (appears on host via bind mount)
+# build/test/lint run offline, so the module cache volume must already hold
+# every version in go.mod. On a fresh machine, or after a dependency bump,
+# it doesn't -- deps fills it using the live network. With a warm cache it
+# is a quick no-op.
+deps: dev-image ## Download Go modules into the cache volume (needs network; build/test/lint run it first)
+	$(DOCKER_GO_RUN_LIVE) $(DEV_IMAGE) go mod download
+
+build: dev-image deps ## Compile a dev binary to ./bin/tenken-cli (appears on host via bind mount)
 	$(DOCKER_GO_RUN) $(DEV_IMAGE) sh -c "go build -o bin/$(BIN_NAME) ./cmd/$(BIN_NAME) && chown -R $(HOST_UID):$(HOST_GID) bin"
 
 run: dev-image ## Compile+run in one shot, no binary left anywhere (pass args: make run ARGS="--org foo")
@@ -76,10 +83,10 @@ debug: dev-image ## Start a headless Delve debug session on :2345, attach your I
 		$(DEV_IMAGE) \
 		dlv debug --headless --listen=:2345 --api-version=2 --accept-multiclient ./cmd/$(BIN_NAME)
 
-test: dev-image ## Run go test ./... inside the container (no live GitHub API calls; see CLAUDE.md)
+test: dev-image deps ## Run go test ./... inside the container (no live GitHub API calls; see CLAUDE.md)
 	$(DOCKER_GO_RUN) $(DEV_IMAGE) go test ./...
 
-lint: ## Run golangci-lint inside the container (separate image, not the dev image)
+lint: deps ## Run golangci-lint inside the container (separate image, not the dev image)
 	docker run --rm $(DOCKER_NET) \
 		-v "$(CURDIR)":/src \
 		-v $(GOCACHE_VOL):/gocache \
