@@ -126,7 +126,7 @@ func TestEvaluateSecurityFeatures(t *testing.T) {
 			SecurityFeaturesKnown:              true,
 			SecretScanningStatus:               "enabled",
 			SecretScanningPushProtectionStatus: "enabled",
-			AdvancedSecurityStatus:             "enabled",
+			CodeScanningStatus:                 "enabled",
 			DependabotSecurityUpdatesStatus:    "enabled",
 		}
 		findings := EvaluateSecurityFeatures(repo, pol)
@@ -179,6 +179,25 @@ func TestEvaluateSecurityFeatures(t *testing.T) {
 		for _, f := range findings {
 			if f.Status != StatusUnknown {
 				t.Errorf("check %s: status = %q, want unknown", f.Check, f.Status)
+			}
+		}
+	})
+	t.Run("one feature's own unknown reason marks only that check unknown", func(t *testing.T) {
+		repo := scm.Repo{
+			SecurityFeaturesKnown:                  true,
+			SecretScanningStatus:                   "enabled",
+			SecretScanningPushProtectionStatus:     "enabled",
+			CodeScanningUnknownReason:              "token lacks permission",
+			DependabotSecurityUpdatesStatus:        "enabled",
+			DependabotSecurityUpdatesUnknownReason: "",
+		}
+		for _, f := range EvaluateSecurityFeatures(repo, pol) {
+			want := StatusPass
+			if f.Check == "security_features.require_code_scanning" {
+				want = StatusUnknown
+			}
+			if f.Status != want {
+				t.Errorf("check %s: status = %q, want %q", f.Check, f.Status, want)
 			}
 		}
 	})

@@ -27,8 +27,16 @@ type Repo struct {
 	// section: no policy logic in this layer.
 	SecretScanningStatus               string
 	SecretScanningPushProtectionStatus string
-	AdvancedSecurityStatus             string
+	CodeScanningStatus                 string
 	DependabotSecurityUpdatesStatus    string
+
+	// CodeScanningUnknownReason / DependabotSecurityUpdatesUnknownReason
+	// are non-empty when that one feature's status couldn't be determined
+	// (e.g. a 403 from the dedicated endpoint) even though the rest of
+	// the repo was read fine. The matching Status field is meaningless
+	// then; callers must report that check as unknown, not disabled.
+	CodeScanningUnknownReason              string
+	DependabotSecurityUpdatesUnknownReason string
 
 	// SecurityFeaturesKnown is false when the provider has no built-in
 	// equivalent of GitHub's secret scanning / code scanning / Dependabot

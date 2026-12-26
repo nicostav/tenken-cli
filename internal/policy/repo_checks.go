@@ -89,7 +89,14 @@ func EvaluateWorkflowPermissions(collected *scm.WorkflowPermissions, p Policy) F
 func EvaluateSecurityFeatures(repo scm.Repo, p Policy) []Finding {
 	const enabled = "enabled"
 
-	check := func(name string, status string, required bool) Finding {
+	check := func(name string, status, unknownReason string, required bool) Finding {
+		if unknownReason != "" && !repo.SecurityFeaturesUnknown && repo.SecurityFeaturesKnown {
+			return Finding{
+				Check:  name,
+				Status: StatusUnknown,
+				Detail: fmt.Sprintf("could not read security feature status: %s", unknownReason),
+			}
+		}
 		if repo.SecurityFeaturesUnknown {
 			return Finding{
 				Check:  name,
@@ -116,9 +123,9 @@ func EvaluateSecurityFeatures(repo scm.Repo, p Policy) []Finding {
 	}
 
 	return []Finding{
-		check("security_features.require_secret_scanning", repo.SecretScanningStatus, p.SecurityFeatures.RequireSecretScanning),
-		check("security_features.require_secret_scanning_push_protection", repo.SecretScanningPushProtectionStatus, p.SecurityFeatures.RequireSecretScanningPushProtection),
-		check("security_features.require_code_scanning", repo.AdvancedSecurityStatus, p.SecurityFeatures.RequireCodeScanning),
-		check("security_features.require_dependabot_security_updates", repo.DependabotSecurityUpdatesStatus, p.SecurityFeatures.RequireDependabotSecurityUpdates),
+		check("security_features.require_secret_scanning", repo.SecretScanningStatus, "", p.SecurityFeatures.RequireSecretScanning),
+		check("security_features.require_secret_scanning_push_protection", repo.SecretScanningPushProtectionStatus, "", p.SecurityFeatures.RequireSecretScanningPushProtection),
+		check("security_features.require_code_scanning", repo.CodeScanningStatus, repo.CodeScanningUnknownReason, p.SecurityFeatures.RequireCodeScanning),
+		check("security_features.require_dependabot_security_updates", repo.DependabotSecurityUpdatesStatus, repo.DependabotSecurityUpdatesUnknownReason, p.SecurityFeatures.RequireDependabotSecurityUpdates),
 	}
 }

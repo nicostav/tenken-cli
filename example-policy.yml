@@ -198,16 +198,19 @@ security_features:
   require_secret_scanning_push_protection: true
 
   # Test: "Automated SAST on Pull Requests" (Security Gates in Pipeline).
-  # Proxy only: confirms GitHub Advanced Security is enabled (which bundles
-  # code scanning), not that it actually blocks merge on critical findings
-  # -- that also depends on branch protection "required status checks",
-  # which isn't modeled here.
-  # STATUS: IMPLEMENTED (security_and_analysis.advanced_security.status)
+  # Proxy only: confirms code scanning is set up, not that it actually
+  # blocks merge on critical findings -- that also depends on branch
+  # protection "required status checks", which isn't modeled here.
+  # Counts as enabled if any of: Advanced Security / Code Security is on,
+  # CodeQL default setup is "configured", or the repo has at least one code
+  # scanning analysis (CodeQL or any SARIF uploader run from a workflow).
+  # STATUS: IMPLEMENTED
   require_code_scanning: true
 
   # Test: "Dependency & SCA Scanning" (Security Gates in Pipeline) and
   # "Action Version Update Tracking" (Third Party Actions & Plugins).
-  # STATUS: IMPLEMENTED (security_and_analysis.dependabot_security_updates.status)
+  # STATUS: IMPLEMENTED (GET /automated-security-fixes; needs Administration
+  # read, otherwise this check reports unknown)
   require_dependabot_security_updates: true
 
 # GitHub Environments, matched by name, used for production-gate checks.

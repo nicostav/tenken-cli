@@ -15,6 +15,10 @@ import (
 // scm.Client.
 type Client struct {
 	gh *gogithub.Client
+	// authed is false for the anonymous client, which skips the extra
+	// per-repo security-feature calls: they all need a token, and an
+	// unauthenticated client has only 60 requests/hour.
+	authed bool
 }
 
 var _ scm.Client = (*Client)(nil)
@@ -33,5 +37,5 @@ func NewClient(token string) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build github client: %w", err)
 	}
-	return &Client{gh: gh}, nil
+	return &Client{gh: gh, authed: token != ""}, nil
 }

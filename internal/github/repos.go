@@ -21,7 +21,7 @@ func repoFromAPI(r *gogithub.Repository) scm.Repo {
 		CloneURL:                           r.GetCloneURL(),
 		SecretScanningStatus:               sa.GetSecretScanning().GetStatus(),
 		SecretScanningPushProtectionStatus: sa.GetSecretScanningPushProtection().GetStatus(),
-		AdvancedSecurityStatus:             sa.GetAdvancedSecurity().GetStatus(),
+		CodeScanningStatus:                 codeScanningFromSettings(sa),
 		DependabotSecurityUpdatesStatus:    sa.GetDependabotSecurityUpdates().GetStatus(),
 		SecurityFeaturesKnown:              true,
 	}
@@ -45,7 +45,9 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]scm.Repo, error) 
 			return nil, fmt.Errorf("list repos for org %s: %w", org, err)
 		}
 		for _, r := range repos {
-			all = append(all, repoFromAPI(r))
+			repo := repoFromAPI(r)
+			c.enrichSecurityFeatures(ctx, org, &repo)
+			all = append(all, repo)
 		}
 		if resp.NextPage == 0 {
 			break
@@ -64,5 +66,6 @@ func (c *Client) GetRepo(ctx context.Context, owner, repo string) (*scm.Repo, er
 		return nil, fmt.Errorf("get repo %s/%s: %w", owner, repo, err)
 	}
 	out := repoFromAPI(r)
+	c.enrichSecurityFeatures(ctx, owner, &out)
 	return &out, nil
 }
