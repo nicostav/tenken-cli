@@ -82,8 +82,9 @@ audited, with:
 
 | Scope | Permission | Access | Used for |
 |---|---|---|---|
-| Repository | Administration | Read | Branch protection, default workflow permissions |
+| Repository | Administration | Read | Branch protection, default workflow permissions, Dependabot security updates status |
 | Repository | Contents | Read | Branch listing, CODEOWNERS check, clone-based scanning |
+| Repository | Code scanning alerts | Read | CodeQL / code scanning status |
 | Repository | Metadata | Read | Repo listing (included automatically on every fine-grained PAT) |
 | Repository | Actions | Read | Environment listing |
 | Repository | Secrets | Read | Secret name checks |
