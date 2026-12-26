@@ -40,7 +40,8 @@ time and the person maintaining this is one person who needs to change
 policy without touching API logic:
 
 1. **Collection layer** (`internal/github/`): wraps `google/go-github` calls
-   against the REST API — org settings, branch protection, Actions
+   against the REST API — org settings, branch protection (classic rules
+   merged with repository rulesets), Actions
    permissions, workflow default permissions, environments, secrets
    (names only, never values), webhooks, Dependabot status. Returns plain
    Go structs. No policy logic here. No output formatting here.

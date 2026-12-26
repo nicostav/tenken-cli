@@ -33,7 +33,11 @@ func (c *Client) ListBranches(ctx context.Context, owner, repo string) (*scm.Bra
 	return &scm.BranchList{Names: names}, nil
 }
 
-// GetBranchProtection fetches the protection settings for owner/repo@branch.
+// GetBranchProtection fetches the effective protection settings for
+// owner/repo@branch: classic branch protection merged with any repository
+// rulesets (repo- or org-level) that target the branch. Each field takes
+// the strictest value across the two, because both apply together. A
+// branch with neither is Protected=false.
 func (c *Client) GetBranchProtection(ctx context.Context, owner, repo, branch string) (*scm.BranchProtection, error) {
 	p, resp, err := c.gh.Repositories.GetBranchProtection(ctx, owner, repo, branch)
 	if err != nil {
@@ -41,13 +45,14 @@ func (c *Client) GetBranchProtection(ctx context.Context, owner, repo, branch st
 			return &scm.BranchProtection{Branch: branch, Unknown: true, UnknownReason: forbiddenReason(err)}, nil
 		}
 		if resp != nil && resp.StatusCode == http.StatusNotFound {
-			return &scm.BranchProtection{Branch: branch, Protected: false}, nil
+			// No classic rule; a ruleset may still protect the branch.
+			return c.mergeRulesets(ctx, owner, repo, &scm.BranchProtection{Branch: branch}, false)
 		}
 		return nil, fmt.Errorf("get branch protection for %s/%s@%s: %w", owner, repo, branch, err)
 	}
 
 	reviews := p.RequiredPullRequestReviews
-	return &scm.BranchProtection{
+	bp := &scm.BranchProtection{
 		Branch:                       branch,
 		Protected:                    true,
 		RequirePullRequest:           reviews != nil,
@@ -58,5 +63,6 @@ func (c *Client) GetBranchProtection(ctx context.Context, owner, repo, branch st
 		AllowForcePushes:             p.GetAllowForcePushes().GetEnabled(),
 		AllowDeletions:               p.GetAllowDeletions().GetEnabled(),
 		RequireSignedCommits:         p.GetRequiredSignatures().GetEnabled(),
-	}, nil
+	}
+	return c.mergeRulesets(ctx, owner, repo, bp, true)
 }

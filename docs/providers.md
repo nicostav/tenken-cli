@@ -29,6 +29,13 @@ sub-checks (`require_code_owner_reviews`, `allow_force_pushes`,
 protection model has no matching fields; see `internal/gitea`'s package
 doc comment for the full mapping and reasoning.
 
+On GitHub, branch protection means classic branch protection rules **and**
+repository rulesets (repo- and org-level, active enforcement only) that
+target the branch. They apply together, so each setting takes the strictest
+value of the two. `enforce_admins` counts a ruleset as binding admins only
+when it has no bypass actors. A branch protected only by a ruleset reports
+as protected.
+
 ## Public repo scanning without a token
 
 A single **public** repository can be scanned without any token at all:
