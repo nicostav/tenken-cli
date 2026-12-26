@@ -77,26 +77,13 @@ The JSON report records the mode in `run_metadata`: `target: "repo"`,
 
 ## Required PAT permissions
 
-**GitHub.** Use a fine-grained PAT scoped to the organization being
-audited, with:
-
-| Scope | Permission | Access | Used for |
-|---|---|---|---|
-| Repository | Administration | Read | Branch protection, default workflow permissions, Dependabot security updates status |
-| Repository | Contents | Read | Branch listing, CODEOWNERS check, clone-based scanning |
-| Repository | Code scanning alerts | Read | CodeQL / code scanning status |
-| Repository | Metadata | Read | Repo listing (included automatically on every fine-grained PAT) |
-| Repository | Actions | Read | Environment listing |
-| Repository | Secrets | Read | Secret name checks |
-| Repository | Variables | Read | Variable name checks |
-| Organization | Administration | Read | Org Actions permissions, org settings (default repo permission, 2FA requirement) |
-| Organization | Members | Read | Outside collaborator count |
-| Organization | Self-hosted runners | Read | Runner ephemeral check |
+The GitHub fine-grained PAT permission table lives in the
+[README](../README.md#token-permissions).
 
 A missing permission surfaces as `unknown` on the affected checks rather
 than a silent pass or failure. Clone-based scanning (secret scanning,
 pipeline scanning) needs no scope beyond `Repository: Contents: Read`
-already listed above.
+listed in the README table.
 
 **Gitea/Forgejo.** Use an access token with read access to the
 organization and its repositories (Settings → Applications →

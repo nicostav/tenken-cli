@@ -12,7 +12,7 @@ collected values and evaluated findings.
 
 Any field that couldn't be verified due to insufficient token scope is
 represented explicitly as `"unknown"` rather than omitted or defaulted to
-a boolean — see [Required PAT permissions](providers.md#required-pat-permissions).
+a boolean — see [Required PAT permissions](../README.md#token-permissions).
 A check the provider being audited has no equivalent setting for at all
 (see [Providers](providers.md#providers)) is `"not_applicable"` instead — a
 third, distinct outcome, never collapsed into `"unknown"` or a real
