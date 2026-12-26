@@ -1,7 +1,7 @@
 # Dockerfile.dev
 #
 # Dev/debug image for tenken-cli local builds. NOT used for release builds
-# (goreleaser via Woodpecker CI handles those separately -- see CLAUDE.md).
+# (goreleaser via GitHub Actions handles those separately -- see CLAUDE.md).
 # Rebuild this image whenever the Go version or Delve version needs to
 # change: `make dev-image`.
 
