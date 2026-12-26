@@ -11,6 +11,8 @@ that section as the GitHub release notes and fails if it is missing.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
 ### Added
 
 - GitHub branch protection checks now include repository rulesets (repo- and
@@ -23,6 +25,8 @@ that section as the GitHub release notes and fails if it is missing.
 
 - The README now includes the required token permissions.
 - CI and releases run on GitHub Actions instead of Woodpecker.
+- Release notes are taken from this changelog.
+- Updated dependencies, including poutine 1.1.7 and go-git 6.0.0-beta.2.
 
 ### Fixed
 
