@@ -46,3 +46,10 @@ cross-compiled binaries as a release on
 [GitHub](https://github.com/nicostav/tenken-cli/releases) via
 goreleaser (`.goreleaser.yaml`). `THIRD_PARTY_LICENSES.md` must be current
 before tagging — regenerate it with `make licenses`.
+
+Release notes come from `CHANGELOG.md`. Every user-visible change adds an
+entry under `## [Unreleased]`. To release `vX.Y.Z`, rename that heading to
+`## [X.Y.Z] - YYYY-MM-DD`, add a new empty Unreleased section above it,
+commit, then tag. The workflow publishes that section as the release body
+(`scripts/release-notes.sh`) and fails before publishing if it is missing or
+empty.
