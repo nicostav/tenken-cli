@@ -1,0 +1,37 @@
+# Runs only on a version tag push (e.g. v1.2.3). Re-runs lint/test as a
+# gate -- never publish an unlinted/untested build -- then builds and
+# publishes cross-platform binaries via goreleaser. See CLAUDE.md,
+# "Release pipeline", and .goreleaser.yaml.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+      - run: go test ./...
+      # Pinned rather than latest -- this step publishes real artifacts, so
+      # bump deliberately and verify against
+      # https://github.com/goreleaser/goreleaser/releases before changing.
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.18.0
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

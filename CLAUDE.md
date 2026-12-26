@@ -14,10 +14,8 @@ clear failure modes over feature breadth.
 
 **Module path**: `github.com/nicostav/tenken-cli`
 
-**Release pipeline: Woodpecker CI**
-This repo uses Woodpecker CI (self-hosted, connected to GitHub as its
-forge via a GitHub OAuth app) for the release pipeline — not GitHub
-Actions. See the "Release pipeline" section below, which reflects this.
+**Release pipeline: GitHub Actions**
+CI and releases run on GitHub Actions. See the "Release pipeline" section below.
 
 ## Assumptions in this file that have not been explicitly confirmed
 
@@ -201,43 +199,31 @@ copied out when wanted.
 
 ## Release pipeline
 
-Two Woodpecker pipeline files under `.woodpecker/`, each with its own
-trigger — not one file with `when:` filters per step, to keep each
-pipeline's purpose legible at a glance:
+Two GitHub Actions workflows under `.github/workflows/`, each with its own
+trigger:
 
-- **`.woodpecker/ci.yml`** — runs on every `push` and `pull_request`, any
-  branch: `gofmt -l .`, `golangci-lint run ./...`, `go test ./...`. This
-  is fast feedback, not the merge gate itself — the actual "must pass
-  before merge" enforcement is a GitHub branch protection rule/ruleset on `main`
-  (**Settings → Branches**, configured in the GitHub UI, not in this
-  repo) requiring a PR and requiring these checks to pass. Woodpecker
-  posts commit statuses back to GitHub, which is what makes them
-  selectable as required checks — but that selection only becomes
-  possible after the pipeline has run at least once.
-- **`.woodpecker/release.yml`** — runs only on a tag push matching `v*`.
-  Re-runs lint/test as a gate (never publish an unlinted/untested build,
-  even if CI already passed on this commit before it was tagged), then
-  runs `goreleaser release --clean` (config: `.goreleaser.yaml`, repo
-  root), which cross-compiles linux/darwin/windows × amd64/arm64,
-  generates checksums, and publishes directly to a GitHub release via
-  goreleaser's native GitHub-release support — no separate Woodpecker
-  "attach release asset" plugin needed, since goreleaser calls the
-  GitHub API itself. Version is injected via
+- **`ci.yml`** — runs on every `push` and `pull_request`: `gofmt -l .`,
+  `golangci-lint run ./...`, `go test ./...` as separate `fmt`, `lint` and
+  `test` jobs. This is fast feedback, not the merge gate itself — the
+  actual "must pass before merge" enforcement is a GitHub branch
+  protection rule/ruleset on `main` (**Settings → Branches**, configured in
+  the GitHub UI, not in this repo) requiring a PR and requiring these
+  checks to pass.
+- **`release.yml`** — runs only on a tag push matching `v*`. Re-runs
+  lint/test as a gate (never publish an unlinted/untested build), then
+  runs `goreleaser release --clean` (config: `.goreleaser.yaml`), which
+  cross-compiles linux/darwin/windows × amd64/arm64, generates checksums,
+  and publishes to a GitHub release. Version is injected via
   `-ldflags -X main.version={{.Version}}`, which is what
   `cmd/tenken-cli/banner.go`'s `version` var was scaffolded for.
 
-Requires a Woodpecker secret named `github_token`: a fine-grained GitHub
-PAT scoped to this repo with `Contents: Read and write`, used only by the
-release pipeline to create the release and upload assets. Register it in
-the Woodpecker repo settings — never commit it, and it's intentionally
-separate from any audit-time GitHub PAT the tool itself prompts for.
+The release workflow uses the built-in `GITHUB_TOKEN` with
+`contents: write`; no personal access token is needed. It is separate from
+any audit-time GitHub PAT the tool itself prompts for.
 
-`ci.yml` intentionally mirrors the Makefile's existing image choices
-(`golang:1.26`, `golangci/golangci-lint:latest`) so local `make lint`/
-`make test` and CI don't drift apart. `release.yml`'s `goreleaser` image
-is pinned to an exact version instead, for the same reproducibility
-reason `Dockerfile.dev` pins Go and Delve versions above — it's the step
-that publishes real artifacts, so bump it deliberately and verify against
+Go is installed from `go.mod`, so CI tracks the module's Go version. The
+goreleaser version in `release.yml` is pinned exactly, because it publishes
+real artifacts: bump it deliberately and verify against
 https://github.com/goreleaser/goreleaser/releases before changing.
 
 `.goreleaser.yaml`'s archive `files` list is explicit (`LICENSE*`,

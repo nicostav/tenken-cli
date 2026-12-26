@@ -38,9 +38,9 @@ output changes.
 
 ## Releases
 
-CI (Woodpecker) runs gofmt, golangci-lint, and `go test ./...` on every push
-and PR — see `.woodpecker/ci.yml`. Tagging `v*` triggers
-`.woodpecker/release.yml`, which re-runs those checks and publishes
+CI (GitHub Actions) runs gofmt, golangci-lint, and `go test ./...` on every push
+and PR — see `.github/workflows/ci.yml`. Tagging `v*` triggers
+`.github/workflows/release.yml`, which re-runs those checks and publishes
 cross-compiled binaries as a release on
 [GitHub](https://github.com/nicostav/tenken-cli/releases) via
 goreleaser (`.goreleaser.yaml`). `THIRD_PARTY_LICENSES.md` must be current

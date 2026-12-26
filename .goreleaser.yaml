@@ -1,8 +1,8 @@
 # .goreleaser.yaml
 #
 # Builds tenken-cli for release and publishes it as a GitHub release on
-# github.com/nicostav/tenken-cli. Run by the Woodpecker release
-# pipeline (.woodpecker/release.yml) on every version tag push -- see
+# github.com/nicostav/tenken-cli. Run by the GitHub Actions release
+# workflow (.github/workflows/release.yml) on every version tag push -- see
 # CLAUDE.md, "Release pipeline".
 version: 2
 
