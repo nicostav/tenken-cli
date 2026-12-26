@@ -214,7 +214,10 @@ trigger:
   lint/test as a gate (never publish an unlinted/untested build), then
   runs `goreleaser release --clean` (config: `.goreleaser.yaml`), which
   cross-compiles linux/darwin/windows × amd64/arm64, generates checksums,
-  and publishes to a GitHub release. Version is injected via
+  and publishes to a GitHub release. The release body is the tag's section
+  of `CHANGELOG.md`, extracted by `scripts/release-notes.sh`; the workflow
+  fails before publishing if that section is missing or empty. Version is
+  injected via
   `-ldflags -X main.version={{.Version}}`, which is what
   `cmd/tenken-cli/banner.go`'s `version` var was scaffolded for.
 

@@ -1,6 +1,7 @@
 # Runs only on a version tag push (e.g. v1.2.3). Re-runs lint/test as a
 # gate -- never publish an unlinted/untested build -- then builds and
-# publishes cross-platform binaries via goreleaser. See CLAUDE.md,
+# publishes cross-platform binaries via goreleaser, with the CHANGELOG.md
+# section for the tag as release notes. See CLAUDE.md,
 # "Release pipeline", and .goreleaser.yaml.
 name: release
 
@@ -25,6 +26,12 @@ jobs:
         with:
           version: latest
       - run: go test ./...
+      # The GitHub release body is the tag's section of CHANGELOG.md. Fails
+      # the release, before anything is published, if that section is
+      # missing or empty. Written outside the checkout so goreleaser's
+      # dirty-tree check ignores it.
+      - name: Extract release notes
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/release-notes.md"
       # Pinned rather than latest -- this step publishes real artifacts, so
       # bump deliberately and verify against
       # https://github.com/goreleaser/goreleaser/releases before changing.
@@ -32,6 +39,6 @@ jobs:
         with:
           distribution: goreleaser
           version: v2.18.0
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
